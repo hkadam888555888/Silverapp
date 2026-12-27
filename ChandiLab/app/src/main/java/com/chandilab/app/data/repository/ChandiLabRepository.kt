@@ -113,10 +113,10 @@ class ChandiLabRepository(
                 val isCover = img.isCover || (pendingImages.none { it.isCover } && idx == 0)
                 if (img.existingId != null) {
                     oldImages.firstOrNull { it.id == img.existingId }?.let {
-                        imageDao.insert(it.copy(caption = img.caption, isCover = isCover))
+                        imageDao.insert(it.copy(caption = img.caption, isCover = isCover, isCertificate = img.isCertificate))
                     }
                 } else {
-                    imageDao.insert(SampleImageEntity(sampleId = sampleId, filePath = img.filePath, caption = img.caption, isCover = isCover))
+                    imageDao.insert(SampleImageEntity(sampleId = sampleId, filePath = img.filePath, caption = img.caption, isCover = isCover, isCertificate = img.isCertificate))
                 }
             }
         } else {
@@ -124,15 +124,43 @@ class ChandiLabRepository(
             sampleId = sampleDao.insert(sampleBuilder(custId, generateNextReportNo(now), now))
             pendingImages.forEachIndexed { idx, img ->
                 val isCover = img.isCover || (pendingImages.none { it.isCover } && idx == 0)
-                imageDao.insert(SampleImageEntity(sampleId = sampleId, filePath = img.filePath, caption = img.caption, isCover = isCover))
+                imageDao.insert(SampleImageEntity(sampleId = sampleId, filePath = img.filePath, caption = img.caption, isCover = isCover, isCertificate = img.isCertificate))
             }
         }
         sampleId
     }
 
-    suspend fun addImageToSample(sampleId: Long, filePath: String, caption: String = "") {
+    suspend fun importContacts(contacts: List<Pair<String, String>>): Int = db.withTransaction {
+        val existing = customerDao.getAll()
+        val existingNames = existing.map { it.name.trim().lowercase() }.toMutableSet()
+        val existingPhones = existing.mapNotNull { it.phone.filter(Char::isDigit).takeLast(10).takeIf { p -> p.length >= 7 } }.toMutableSet()
+        var added = 0
+        contacts.forEach { (rawName, rawPhone) ->
+            val name = rawName.trim()
+            val phone = rawPhone.trim()
+            if (name.isBlank()) return@forEach
+            val normName = name.lowercase()
+            val normPhone = phone.filter(Char::isDigit).takeLast(10).takeIf { it.length >= 7 }
+            if (normName in existingNames || (normPhone != null && normPhone in existingPhones)) return@forEach
+            customerDao.insert(CustomerEntity(name = name, phone = phone))
+            existingNames.add(normName)
+            if (normPhone != null) existingPhones.add(normPhone)
+            added++
+        }
+        added
+    }
+
+    suspend fun addImageToSample(sampleId: Long, filePath: String, caption: String = "", isCertificate: Boolean = false) {
         val current = imageDao.getForSample(sampleId)
-        imageDao.insert(SampleImageEntity(sampleId = sampleId, filePath = filePath, caption = caption, isCover = current.isEmpty()))
+        imageDao.insert(
+            SampleImageEntity(
+                sampleId = sampleId,
+                filePath = filePath,
+                caption = if (isCertificate && caption.isBlank()) "Certificate" else caption,
+                isCover = !isCertificate && current.none { !it.isCertificate },
+                isCertificate = isCertificate
+            )
+        )
     }
 
     suspend fun setCoverImage(sampleId: Long, imageId: Long) = db.withTransaction {
@@ -212,5 +240,6 @@ data class PendingImageDraft(
     val existingId: Long? = null,
     val filePath: String,
     val caption: String = "",
-    val isCover: Boolean = false
+    val isCover: Boolean = false,
+    val isCertificate: Boolean = false
 )

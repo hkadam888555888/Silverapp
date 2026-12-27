@@ -12,9 +12,9 @@ class CsvExporter {
 
     fun samplesToCsv(samples: List<SampleItem>): String = buildString {
         appendLine(
-            "ReportNo,Date,Customer,Phone,Village,OrnamentType,Description,Pieces," +
-                "GrossWeightG,SampleTakenG,KeptByLabG,ReturnedG,TestMode,BeforeTestG,AfterTestG," +
-                "PurityPercent,FineSilverG,TestingFee,AmountPaid,AmountDue,PaymentMode,TestedBy,Notes"
+            "ReportNo,Date,Customer,Phone,Village,OrnamentType,Description,Pieces,CertificateRequested," +
+                "GrossWeightG,SampleTakenG,KeptByLabG,ReturnedG,TestMode,Sikaa,ChemicalReading," +
+                "TouchPercent,FineSilverG,RetainedSilverValue,TestingFee,AmountPaid,AmountDue,PaymentMode,TestedBy,Notes"
         )
         samples.forEach { item ->
             val s = item.sample
@@ -23,10 +23,12 @@ class CsvExporter {
                 listOf(
                     s.reportNo, Formatters.date(s.createdAt), c.name, c.phone, c.village,
                     s.ornamentType, s.description, s.pieces.toString(),
+                    if (s.certificateRequested) "Yes" else "No",
                     Formatters.gramsPlain(s.grossWeightG), Formatters.gramsPlain(s.sampleTakenG),
                     Formatters.gramsPlain(s.keptByLabG), Formatters.gramsPlain(item.returnedToCustomerG),
-                    s.testMode, Formatters.gramsPlain(s.beforeTestWeightG), Formatters.gramsPlain(s.afterTestPureSilverG),
+                    s.testMode, String.format("%.2f", s.sikaaValue), String.format("%.3f", s.chemicalReading),
                     String.format("%.2f", s.purityPercent), Formatters.gramsPlain(s.fineSilverG),
+                    String.format("%.2f", item.retainedSilverValue),
                     String.format("%.2f", s.testingFee), String.format("%.2f", s.amountPaid),
                     String.format("%.2f", item.amountDue), s.paymentMode, s.testedBy, s.notes
                 ).joinToString(",") { escape(it) }

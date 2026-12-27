@@ -35,12 +35,13 @@ object ExpenseCategories {
 }
 
 enum class TestMode(val label: String) {
-    WEIGHT_BASED("Weight Method"),
-    DIRECT_PERCENT("Direct %");
+    SIKAA_TITRATION("Sikaa Chemical Test"),
+    WEIGHT_BASED("Weight Method (Legacy)"),
+    DIRECT_PERCENT("Direct % (Legacy)");
 
     companion object {
         fun fromString(value: String): TestMode =
-            entries.firstOrNull { it.name == value } ?: WEIGHT_BASED
+            entries.firstOrNull { it.name == value } ?: SIKAA_TITRATION
     }
 }
 
@@ -122,16 +123,17 @@ data class ValidationErrors(
     val grossWeight: String? = null,
     val sampleTaken: String? = null,
     val keptByLab: String? = null,
-    val beforeTest: String? = null,
-    val afterTest: String? = null,
-    val directPurity: String? = null,
+    val sikaa: String? = null,
+    val testWeight: String? = null,
+    val chemicalReading: String? = null,
+    val purityRange: String? = null,
     val testingFee: String? = null,
     val amountPaid: String? = null
 ) {
     val hasErrors: Boolean
         get() = listOf(
             customerName, ornamentType, pieces, grossWeight, sampleTaken,
-            keptByLab, beforeTest, afterTest, directPurity, testingFee, amountPaid
+            keptByLab, sikaa, testWeight, chemicalReading, purityRange, testingFee, amountPaid
         ).any { it != null }
 }
 
@@ -142,7 +144,10 @@ data class SampleItem(
     val silverRateAtView: Double
 ) {
     val id: Long get() = sample.id
-    val coverImage: SampleImageEntity? get() = images.firstOrNull { it.isCover } ?: images.firstOrNull()
+    val coverImage: SampleImageEntity?
+        get() = images.firstOrNull { it.isCover } ?: images.firstOrNull { !it.isCertificate } ?: images.firstOrNull()
+    val certificateImages: List<SampleImageEntity>
+        get() = images.filter { it.isCertificate }
     val testMode: TestMode get() = TestMode.fromString(sample.testMode)
     val paymentMode: PaymentMode get() = PaymentMode.fromString(sample.paymentMode)
     val amountDue: Double get() = Calculations.amountDue(sample.testingFee, sample.amountPaid)
@@ -168,11 +173,17 @@ data class SampleFilter(
     val dateEndMillis: Long? = null,
     val purityBand: PurityBand? = null,
     val paymentStatus: PaymentStatus? = null,
+    val certificateOnly: Boolean = false,
     val sort: SortOption = SortOption.NEWEST
 ) {
     val activeFilterCount: Int
         get() = listOfNotNull(
-            customerId, ornamentType, dateStartMillis ?: dateEndMillis, purityBand, paymentStatus
+            customerId,
+            ornamentType,
+            dateStartMillis ?: dateEndMillis,
+            purityBand,
+            paymentStatus,
+            if (certificateOnly) true else null
         ).size
 }
 
@@ -280,7 +291,10 @@ data class AppSettings(
     val phone: String = "",
     val address: String = "",
     val logoPath: String = "",
-    val defaultTestingFee: Double = 100.0,
+    val defaultSikaa: Double = 100.0,
+    val defaultKeptTestOnlyG: Double = 2.5,
+    val defaultKeptWithCertG: Double = 4.5,
+    val defaultTestingFee: Double = 0.0,
     val defaultSampleWeightG: Double = 1.0,
     val silverRatePerGram: Double = 98.50,
     val silverRateUpdatedAt: Long = System.currentTimeMillis(),

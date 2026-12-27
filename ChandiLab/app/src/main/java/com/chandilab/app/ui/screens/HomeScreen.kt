@@ -26,12 +26,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -49,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -77,8 +73,9 @@ fun HomeScreen(
     viewModel: MainViewModel,
     onNewTest: () -> Unit,
     onSampleClick: (Long) -> Unit,
-    onOpenBusinessTab: (Int) -> Unit,
-    onOpenRecords: () -> Unit
+    onOpenDues: () -> Unit,
+    onOpenRecords: () -> Unit,
+    onOpenAnalytics: () -> Unit
 ) {
     val allSamples by viewModel.allSamples.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -95,15 +92,15 @@ fun HomeScreen(
     }
     val sparkline = remember(allSamples) { viewModel.computeLast14DaysSparkline() }
     val totalPending = remember(dueGroups) { dueGroups.sumOf { it.totalDue } }
-    val recent10 = remember(allSamples) { allSamples.take(10) }
+    val recent8 = remember(allSamples) { allSamples.take(8) }
 
-    val collectionRatio = remember(stats.feesBilled, stats.feesCollected) {
-        if (stats.feesBilled > 0.0) (stats.feesCollected / stats.feesBilled).toFloat().coerceIn(0f, 1f) else 0f
+    val retainedShare = remember(stats.retainedSilverValue, stats.totalRevenue) {
+        if (stats.totalRevenue > 0.0) (stats.retainedSilverValue / stats.totalRevenue).toFloat().coerceIn(0f, 1f) else 0f
     }
-    val animatedCollection by animateFloatAsState(
-        targetValue = collectionRatio,
+    val animatedRetained by animateFloatAsState(
+        targetValue = retainedShare,
         animationSpec = tween(550),
-        label = "collection_progress"
+        label = "retained_share"
     )
 
     LazyColumn(
@@ -248,8 +245,8 @@ fun HomeScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             HeroMetric(
-                                label = "Fees Collected",
-                                value = Formatters.rupees(stats.feesCollected),
+                                label = "Retained Silver",
+                                value = Formatters.rupees(stats.retainedSilverValue),
                                 valueColor = Color(0xFFE8B949),
                                 modifier = Modifier.weight(1f)
                             )
@@ -275,16 +272,12 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    "Collection Rate",
+                                    "Lab Kept Silver: ${Formatters.grams(stats.retainedSilverG)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFCBD5E1)
                                 )
                                 Text(
-                                    if (stats.feesBilled > 0.0) {
-                                        "${(collectionRatio * 100).toInt()}% • ${Formatters.rupees(stats.feesCollected)} / ${Formatters.rupees(stats.feesBilled)}"
-                                    } else {
-                                        "No fees billed yet"
-                                    },
+                                    "Total Revenue ${Formatters.rupees(stats.totalRevenue)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFE2E8F0),
                                     fontWeight = FontWeight.SemiBold
@@ -299,7 +292,7 @@ fun HomeScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(animatedCollection.coerceAtLeast(if (collectionRatio > 0f) 0.02f else 0f))
+                                        .fillMaxWidth(animatedRetained.coerceAtLeast(if (retainedShare > 0f) 0.04f else 0f))
                                         .fillMaxHeight()
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(Color(0xFFE8B949))
@@ -308,58 +301,6 @@ fun HomeScreen(
                         }
                     }
                 }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                QuickActionTile(
-                    label = "New Test",
-                    icon = Icons.Default.Add,
-                    accent = MaterialTheme.colorScheme.primary,
-                    bg = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onNewTest()
-                    }
-                )
-                QuickActionTile(
-                    label = if (dueGroups.isNotEmpty()) "Dues (${dueGroups.size})" else "Dues",
-                    icon = Icons.Default.AccountBalanceWallet,
-                    accent = if (totalPending > 0) p.purityAmber else p.silver,
-                    bg = if (totalPending > 0) p.purityAmberBg else MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenBusinessTab(3)
-                    }
-                )
-                QuickActionTile(
-                    label = "Register",
-                    icon = Icons.Default.CalendarMonth,
-                    accent = p.gold,
-                    bg = p.goldBg,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenBusinessTab(2)
-                    }
-                )
-                QuickActionTile(
-                    label = "Daybook",
-                    icon = Icons.Default.MenuBook,
-                    accent = p.purityGreen,
-                    bg = p.purityGreenBg,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenBusinessTab(5)
-                    }
-                )
             }
         }
 
@@ -372,7 +313,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onOpenBusinessTab(3) }
+                        .clickable { onOpenDues() }
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -408,7 +349,7 @@ fun HomeScreen(
         }
 
         item {
-            AssayCard {
+            AssayCard(onClick = onOpenAnalytics) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -419,7 +360,7 @@ fun HomeScreen(
                             Text("14-Day Activity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             val total14 = sparkline.sum()
                             Text(
-                                "Avg ${String.format("%.1f", total14 / 14.0)} samples/day",
+                                "Avg ${String.format("%.1f", total14 / 14.0)}/day • Tap for Analytics",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -433,7 +374,7 @@ fun HomeScreen(
         }
 
         item { SectionHeader("Recent Tests", "See All", onOpenRecords) }
-        if (recent10.isEmpty()) {
+        if (recent8.isEmpty()) {
             item {
                 EmptyStateView(
                     "No tests recorded yet",
@@ -442,7 +383,7 @@ fun HomeScreen(
                 )
             }
         } else {
-            items(recent10, key = { it.id }) { item ->
+            items(recent8, key = { it.id }) { item ->
                 SampleListRow(item = item, onClick = { onSampleClick(item.id) })
             }
         }
@@ -462,49 +403,6 @@ private fun HeroMetric(label: String, value: String, valueColor: Color, modifier
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-@Composable
-private fun QuickActionTile(
-    label: String,
-    icon: ImageVector,
-    accent: Color,
-    bg: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, LocalAssayPalette.current.cardBorder)
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(bg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(18.dp))
-            }
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }
 
@@ -575,14 +473,30 @@ fun SampleListRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            Formatters.rupees(item.sample.testingFee),
+                            "Kept ${String.format("%.1f", item.sample.keptByLabG)}g • ${Formatters.rupees(item.retainedSilverValue)}",
                             style = MaterialTheme.typography.labelLarge,
                             color = p.gold,
                             fontWeight = FontWeight.Bold
                         )
-                        PaymentBadge(item.paymentStatus, item.amountDue)
+                        if (item.sample.certificateRequested) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Icon(Icons.Default.Verified, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(11.dp))
+                                    Text("Cert", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        } else if (item.amountDue > 0.0) {
+                            PaymentBadge(item.paymentStatus, item.amountDue)
+                        }
                     }
                     Text(
                         Formatters.date(item.sample.createdAt),

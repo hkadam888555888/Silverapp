@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -116,12 +118,30 @@ fun SampleDetailScreen(
     var captionImage by remember { mutableStateOf<SampleImageEntity?>(null) }
     var captionText by remember { mutableStateOf("") }
     var tempCameraFile by remember { mutableStateOf<File?>(null) }
+    var captureAsCertificate by remember { mutableStateOf(false) }
 
     val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) tempCameraFile?.let { viewModel.addCameraPhotoToSample(sampleId, it) }
+        val file = tempCameraFile
+        val isCert = captureAsCertificate
+        val currentItem = item
+        if (ok && file != null) {
+            if (isCert && currentItem != null) {
+                viewModel.addCameraPhotoToSample(sampleId, file, isCertificate = true) { savedPath ->
+                    ShareHelper.shareImageToWhatsApp(
+                        context = context,
+                        file = File(savedPath),
+                        phone = currentItem.customer.phone,
+                        caption = ShareHelper.buildCertificateCaption(currentItem, settings)
+                    )
+                }
+            } else {
+                viewModel.addCameraPhotoToSample(sampleId, file, isCertificate = false)
+            }
+        }
+        captureAsCertificate = false
     }
     val pickLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
-        uris.forEach { viewModel.addPhotoToSample(sampleId, it) }
+        uris.forEach { viewModel.addPhotoToSample(sampleId, it, isCertificate = false) }
     }
 
     if (item == null) {
@@ -252,11 +272,18 @@ fun SampleDetailScreen(
                         Text("PDF", maxLines = 1)
                     }
                     OutlinedButton(
-                        onClick = { ShareHelper.shareText(context, ShareHelper.buildSampleTextSummary(item, settings), "Share on WhatsApp") },
+                        onClick = {
+                            ShareHelper.shareTextToWhatsApp(
+                                context,
+                                item.customer.phone,
+                                ShareHelper.buildSampleTextSummary(item, settings),
+                                "Share on WhatsApp"
+                            )
+                        },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.Chat, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("WhatsApp", maxLines = 1)
                     }
@@ -310,18 +337,91 @@ fun SampleDetailScreen(
                 }
             }
 
+            // Certificate Capture & Auto-WhatsApp Card
+            item {
+                AssayCard {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Verified, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Text("Certificate & WhatsApp", style = MaterialTheme.typography.titleMedium, color = p.silver)
+                            }
+                            Text(
+                                if (item.sample.certificateRequested) "Requested" else "Test Only",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (item.sample.certificateRequested) MaterialTheme.colorScheme.primary else p.gold,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val (uri, f) = viewModel.container.imageStorage.createCameraTempUri()
+                                tempCameraFile = f
+                                captureAsCertificate = true
+                                camLauncher.launch(uri)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.CameraAlt, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Capture Certificate → Send on WhatsApp")
+                        }
+                        if (item.certificateImages.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                itemsIndexed(item.certificateImages) { _, cert ->
+                                    Column(modifier = Modifier.width(120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        val globalIdx = item.images.indexOfFirst { it.id == cert.id }.coerceAtLeast(0)
+                                        AsyncImage(
+                                            model = File(cert.filePath),
+                                            contentDescription = "Certificate",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(120.dp, 88.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { onOpenImageViewer(item.id, globalIdx) }
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                ShareHelper.shareImageToWhatsApp(
+                                                    context,
+                                                    File(cert.filePath),
+                                                    item.customer.phone,
+                                                    ShareHelper.buildCertificateCaption(item, settings)
+                                                )
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Filled.Chat, null, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Resend", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 AssayCard {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Weight & Test Breakdown", style = MaterialTheme.typography.titleMedium, color = p.silver)
+                        Text("Assay & Weight Breakdown", style = MaterialTheme.typography.titleMedium, color = p.silver)
                         DetailRow("Date", Formatters.dateTime(item.sample.createdAt))
+                        DetailRow("Test Type", if (item.sample.certificateRequested) "With Certificate" else "Test Only")
                         DetailRow("Description", item.sample.description.ifBlank { "—" })
                         DetailRow("Gross Weight", Formatters.grams(item.sample.grossWeightG))
-                        DetailRow("Sample Taken", Formatters.grams(item.sample.sampleTakenG))
-                        DetailRow("Kept by Lab", Formatters.grams(item.sample.keptByLabG))
+                        DetailRow("Kept by Lab", Formatters.grams(item.sample.keptByLabG), p.gold)
                         DetailRow("Returned to Customer", Formatters.grams(item.returnedToCustomerG))
                         DetailRow("Test Method", item.testMode.label)
-                        if (item.sample.testMode == "WEIGHT_BASED") {
+                        if (item.sample.testMode == "SIKAA_TITRATION") {
+                            val testWt = item.sample.beforeTestWeightG.takeIf { it > 0.0 } ?: item.sample.sampleTakenG
+                            DetailRow("Sikaa Factor", String.format("%.2f", item.sample.sikaaValue))
+                            DetailRow("Test Weight", Formatters.grams(testWt))
+                            DetailRow("Chemical Reading", String.format("%.3f", item.sample.chemicalReading))
+                            DetailRow("Formula", "Touch = (Sikaa × Wt) ÷ Reading")
+                        } else if (item.sample.testMode == "WEIGHT_BASED") {
                             DetailRow("Before Test", Formatters.grams(item.sample.beforeTestWeightG))
                             DetailRow("Pure Silver After", Formatters.grams(item.sample.afterTestPureSilverG))
                         }
@@ -354,7 +454,7 @@ fun SampleDetailScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("Photos (${item.images.size})", style = MaterialTheme.typography.titleMedium, color = p.silver)
                             Row {
-                                IconButton(onClick = { val (uri, f) = viewModel.container.imageStorage.createCameraTempUri(); tempCameraFile = f; camLauncher.launch(uri) }) {
+                                IconButton(onClick = { val (uri, f) = viewModel.container.imageStorage.createCameraTempUri(); tempCameraFile = f; captureAsCertificate = false; camLauncher.launch(uri) }) {
                                     Icon(Icons.Default.CameraAlt, "Camera")
                                 }
                                 IconButton(onClick = { pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {

@@ -1,5 +1,7 @@
 package com.chandilab.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,7 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Image
@@ -32,15 +37,19 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.chandilab.app.domain.Formatters
@@ -68,8 +78,9 @@ import com.chandilab.app.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
 import java.io.File
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: MainViewModel) {
+fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val allSamples by viewModel.allSamples.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -80,6 +91,11 @@ fun SettingsScreen(viewModel: MainViewModel) {
     var ownerName by remember(settings.ownerName) { mutableStateOf(settings.ownerName) }
     var phone by remember(settings.phone) { mutableStateOf(settings.phone) }
     var address by remember(settings.address) { mutableStateOf(settings.address) }
+    var defaultSikaa by remember(settings.defaultSikaa) {
+        mutableStateOf(if (settings.defaultSikaa % 1.0 == 0.0) settings.defaultSikaa.toInt().toString() else String.format("%.2f", settings.defaultSikaa))
+    }
+    var defaultKeptTestOnly by remember(settings.defaultKeptTestOnlyG) { mutableStateOf(Formatters.gramsPlain(settings.defaultKeptTestOnlyG)) }
+    var defaultKeptWithCert by remember(settings.defaultKeptWithCertG) { mutableStateOf(Formatters.gramsPlain(settings.defaultKeptWithCertG)) }
     var defaultFee by remember(settings.defaultTestingFee) { mutableStateOf(settings.defaultTestingFee.toInt().toString()) }
     var defaultSample by remember(settings.defaultSampleWeightG) { mutableStateOf(Formatters.gramsPlain(settings.defaultSampleWeightG)) }
     var silverRate by remember(settings.silverRatePerGram) { mutableStateOf(String.format("%.2f", settings.silverRatePerGram)) }
@@ -88,6 +104,11 @@ fun SettingsScreen(viewModel: MainViewModel) {
     var showPinDialog by remember { mutableStateOf(false) }
     var newPin by remember { mutableStateOf("") }
     var showClearConfirm by remember { mutableStateOf(false) }
+
+    val importContactsPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.importAllContacts(context)
+        else viewModel.emitToast("Contacts permission needed to import phone contacts")
+    }
 
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
@@ -158,11 +179,21 @@ fun SettingsScreen(viewModel: MainViewModel) {
         )
     }
 
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings & Defaults", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                }
+            )
+        }
+    ) { padding ->
     LazyColumn(
-        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 36.dp),
+        modifier = Modifier.fillMaxSize().padding(padding),
+        contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 36.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Text("Settings", style = MaterialTheme.typography.headlineMedium) }
 
         item {
             AssayCard {
@@ -258,7 +289,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
         item {
             AssayCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsSectionTitle(Icons.Default.Tune, "Rates & Defaults")
+                    SettingsSectionTitle(Icons.Default.Tune, "Sikaa Test, Rates & Defaults")
                     OutlinedTextField(
                         value = silverRate,
                         onValueChange = { silverRate = it },
@@ -270,9 +301,14 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(value = defaultFee, onValueChange = { defaultFee = it }, label = { Text("Default Fee (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = defaultSample, onValueChange = { defaultSample = it }, label = { Text("Default Sample (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = defaultSikaa, onValueChange = { defaultSikaa = it }, label = { Text("Default Sikaa") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = defaultSample, onValueChange = { defaultSample = it }, label = { Text("Test Weight (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(value = defaultKeptTestOnly, onValueChange = { defaultKeptTestOnly = it }, label = { Text("Test Only Kept (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = defaultKeptWithCert, onValueChange = { defaultKeptWithCert = it }, label = { Text("Certificate Kept (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
+                    }
+                    OutlinedTextField(value = defaultFee, onValueChange = { defaultFee = it }, label = { Text("Optional Extra Fee (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(value = sampleTarget, onValueChange = { sampleTarget = it }, label = { Text("Monthly Samples Goal") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                         OutlinedTextField(value = revenueTarget, onValueChange = { revenueTarget = it }, label = { Text("Monthly Rev Goal (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
@@ -281,14 +317,20 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         onClick = {
                             scope.launch {
                                 silverRate.toDoubleOrNull()?.let { viewModel.container.settingsStore.updateSilverRate(it) }
-                                viewModel.container.settingsStore.updateDefaults(defaultFee.toDoubleOrNull() ?: 100.0, defaultSample.toDoubleOrNull() ?: 1.0)
+                                viewModel.container.settingsStore.updateLabDefaults(
+                                    sikaa = defaultSikaa.toDoubleOrNull() ?: 100.0,
+                                    keptTestOnlyG = defaultKeptTestOnly.toDoubleOrNull() ?: 2.5,
+                                    keptWithCertG = defaultKeptWithCert.toDoubleOrNull() ?: 4.5,
+                                    fee = defaultFee.toDoubleOrNull() ?: 0.0,
+                                    sampleWeightG = defaultSample.toDoubleOrNull() ?: 1.0
+                                )
                                 viewModel.container.settingsStore.updateTargets(sampleTarget.toIntOrNull() ?: 150, revenueTarget.toDoubleOrNull() ?: 25000.0)
-                                viewModel.emitToast("Rates & goals saved")
+                                viewModel.emitToast("Sikaa defaults, rates & goals saved")
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Save Rates & Goals") }
+                    ) { Text("Save Rates & Defaults") }
                 }
             }
         }
@@ -329,6 +371,19 @@ fun SettingsScreen(viewModel: MainViewModel) {
             AssayCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SettingsSectionTitle(Icons.Default.Storage, "Backup, Export & Data")
+                    OutlinedButton(
+                        onClick = {
+                            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+                            if (granted) viewModel.importAllContacts(context)
+                            else importContactsPermLauncher.launch(Manifest.permission.READ_CONTACTS)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Contacts, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import All Phone Contacts")
+                    }
                     Button(
                         onClick = { backupLauncher.launch("ChandiLab_Backup_${Formatters.dayKey(System.currentTimeMillis())}.zip") },
                         shape = RoundedCornerShape(12.dp),
@@ -378,6 +433,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 }
             }
         }
+    }
     }
 }
 

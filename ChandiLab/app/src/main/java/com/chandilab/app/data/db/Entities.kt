@@ -43,7 +43,7 @@ data class SampleEntity(
     val grossWeightG: Double,
     val sampleTakenG: Double,
     val keptByLabG: Double,
-    val testMode: String,
+    val testMode: String = "SIKAA_TITRATION",
     val beforeTestWeightG: Double = 0.0,
     val afterTestPureSilverG: Double = 0.0,
     val purityPercent: Double,
@@ -53,7 +53,10 @@ data class SampleEntity(
     val paymentMode: String,
     val testedBy: String = "",
     val notes: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val sikaaValue: Double = 100.0,
+    val chemicalReading: Double = 0.0,
+    val certificateRequested: Boolean = false
 )
 
 @Entity(
@@ -74,7 +77,8 @@ data class SampleImageEntity(
     val filePath: String,
     val caption: String = "",
     val isCover: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val isCertificate: Boolean = false
 )
 
 @Entity(tableName = "expenses", indices = [Index(value = ["dateMillis"]), Index(value = ["category"])])

@@ -56,7 +56,6 @@ import com.chandilab.app.domain.PaymentStatus
 import com.chandilab.app.ui.theme.LocalAssayPalette
 import com.chandilab.app.ui.theme.purityBgColor
 import com.chandilab.app.ui.theme.purityColor
-import kotlin.math.abs
 
 fun dialPhoneNumber(context: Context, rawPhone: String) {
     val clean = rawPhone.filter { it.isDigit() || it == '+' }
@@ -73,7 +72,7 @@ fun CustomerAvatar(name: String, size: Dp = 44.dp, modifier: Modifier = Modifier
         .take(2)
         .joinToString("") { it.first().uppercaseChar().toString() }
         .ifBlank { "?" }
-    val bg = palette[abs(name.hashCode()) % palette.size]
+    val bg = palette[(name.hashCode() and 0x7FFFFFFF) % palette.size]
     Box(
         modifier = modifier
             .size(size)

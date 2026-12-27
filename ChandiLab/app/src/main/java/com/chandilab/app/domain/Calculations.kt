@@ -6,9 +6,12 @@ import kotlin.math.max
 
 object Calculations {
 
-    fun purityFromWeights(beforeTestG: Double, afterTestG: Double): Double {
-        if (beforeTestG <= 0.0 || afterTestG <= 0.0) return 0.0
-        return (afterTestG / beforeTestG) * 100.0
+    /**
+     * Single lab method: Touch = (Sikaa * TestWeight) / ChemicalReading
+     */
+    fun touchFromSikaa(sikaa: Double, testWeightG: Double, chemicalReading: Double): Double {
+        if (sikaa <= 0.0 || testWeightG <= 0.0 || chemicalReading <= 0.0) return 0.0
+        return (sikaa * testWeightG) / chemicalReading
     }
 
     fun fineSilverG(grossWeightG: Double, purityPercent: Double): Double {
@@ -59,17 +62,16 @@ object Calculations {
         else -> PurityBand.LOW
     }
 
-    fun validateAndCompute(
+    fun validateAndComputeSikaa(
         customerName: String,
         ornamentType: String,
         pieces: Int,
         grossWeightStr: String,
         sampleTakenStr: String,
         keptByLabStr: String,
-        testMode: TestMode,
-        beforeTestStr: String,
-        afterTestStr: String,
-        directPurityStr: String,
+        sikaaStr: String,
+        testWeightStr: String,
+        chemicalReadingStr: String,
         testingFeeStr: String,
         amountPaidStr: String,
         silverRatePerGram: Double
@@ -77,9 +79,9 @@ object Calculations {
         val gross = grossWeightStr.toDoubleOrNull()
         val sampleTaken = if (sampleTakenStr.isBlank()) 0.0 else sampleTakenStr.toDoubleOrNull()
         val keptByLab = if (keptByLabStr.isBlank()) 0.0 else keptByLabStr.toDoubleOrNull()
-        val beforeTest = beforeTestStr.toDoubleOrNull()
-        val afterTest = afterTestStr.toDoubleOrNull()
-        val directPurity = directPurityStr.toDoubleOrNull()
+        val sikaa = sikaaStr.toDoubleOrNull()
+        val testWeight = testWeightStr.toDoubleOrNull()
+        val chemReading = chemicalReadingStr.toDoubleOrNull()
         val fee = if (testingFeeStr.isBlank()) 0.0 else testingFeeStr.toDoubleOrNull()
         val paid = if (amountPaidStr.isBlank()) 0.0 else amountPaidStr.toDoubleOrNull()
 
@@ -103,25 +105,31 @@ object Calculations {
             else -> null
         }
 
-        var beforeErr: String? = null
-        var afterErr: String? = null
-        var directErr: String? = null
-        var purity = 0.0
-
-        if (testMode == TestMode.WEIGHT_BASED) {
-            if (beforeTestStr.isBlank()) beforeErr = "Required"
-            else if (beforeTest == null || beforeTest <= 0.0) beforeErr = "Must be > 0"
-            if (afterTestStr.isBlank()) afterErr = "Required"
-            else if (afterTest == null || afterTest <= 0.0) afterErr = "Must be > 0"
-            else if (beforeTest != null && beforeTest > 0.0 && afterTest > beforeTest) afterErr = "Must be ≤ before weight"
-            if (beforeTest != null && afterTest != null && beforeTest > 0.0 && afterTest > 0.0 && afterTest <= beforeTest) {
-                purity = purityFromWeights(beforeTest, afterTest)
-            }
-        } else {
-            if (directPurityStr.isBlank()) directErr = "Required"
-            else if (directPurity == null || directPurity < 0.0 || directPurity > 100.0) directErr = "Must be 0–100%"
-            else purity = directPurity
+        val sikaaErr = when {
+            sikaaStr.isBlank() -> "Enter Sikaa value"
+            sikaa == null || sikaa <= 0.0 -> "Must be > 0"
+            else -> null
         }
+        val testWeightErr = when {
+            testWeightStr.isBlank() -> "Enter test weight"
+            testWeight == null || testWeight <= 0.0 -> "Must be > 0"
+            else -> null
+        }
+        val chemErr = when {
+            chemicalReadingStr.isBlank() -> "Enter chemical reading"
+            chemReading == null || chemReading <= 0.0 -> "Must be > 0"
+            else -> null
+        }
+
+        val rawTouch = if (sikaa != null && testWeight != null && chemReading != null &&
+            sikaa > 0.0 && testWeight > 0.0 && chemReading > 0.0
+        ) {
+            touchFromSikaa(sikaa, testWeight, chemReading)
+        } else 0.0
+
+        val purityErr = if (rawTouch > 100.0) {
+            "Touch ${Formatters.purity(rawTouch)} exceeds 100% — check inputs"
+        } else null
 
         val feeErr = if (fee == null || fee < 0.0) "Invalid fee" else null
         val paidErr = when {
@@ -131,16 +139,26 @@ object Calculations {
         }
 
         val errors = ValidationErrors(
-            customerName = customerErr, ornamentType = ornamentErr, pieces = piecesErr,
-            grossWeight = grossErr, sampleTaken = sampleErr, keptByLab = keptErr,
-            beforeTest = beforeErr, afterTest = afterErr, directPurity = directErr,
-            testingFee = feeErr, amountPaid = paidErr
+            customerName = customerErr,
+            ornamentType = ornamentErr,
+            pieces = piecesErr,
+            grossWeight = grossErr,
+            sampleTaken = sampleErr,
+            keptByLab = keptErr,
+            sikaa = sikaaErr,
+            testWeight = testWeightErr,
+            chemicalReading = chemErr,
+            purityRange = purityErr,
+            testingFee = feeErr,
+            amountPaid = paidErr
         )
+
         val g = gross ?: 0.0
         val st = sampleTaken ?: 0.0
         val kl = keptByLab ?: 0.0
         val f = fee ?: 0.0
         val p = paid ?: 0.0
+        val purity = rawTouch.coerceAtLeast(0.0)
         val fine = fineSilverG(g, purity)
         val retainedVal = retainedSilverValue(kl, purity, silverRatePerGram)
 
@@ -204,8 +222,8 @@ object Calculations {
         val fineText = if (current.fineSilverG >= 1000.0) "${String.format("%.2f", current.fineSilverG / 1000.0)} kg"
         else Formatters.grams(current.fineSilverG)
         val profitWord = if (current.netProfit >= 0) "net profit" else "net loss"
-        return "$periodLabel: ${current.sampleCount} samples$growthPart, ${Formatters.rupees(current.feesCollected)} collected, " +
-            "${Formatters.rupees(current.duesOutstanding)} pending, $fineText fine silver tested, " +
+        return "$periodLabel: ${current.sampleCount} samples$growthPart, ${Formatters.rupees(current.retainedSilverValue)} retained silver, " +
+            "${Formatters.rupees(current.duesOutstanding)} pending, $fineText fine tested, " +
             "${Formatters.rupees(abs(current.netProfit))} $profitWord."
     }
 

@@ -54,11 +54,13 @@ class BackupManager(
                             put("purityPercent", it.purityPercent); put("fineSilverG", it.fineSilverG)
                             put("testingFee", it.testingFee); put("amountPaid", it.amountPaid); put("paymentMode", it.paymentMode)
                             put("testedBy", it.testedBy); put("notes", it.notes); put("createdAt", it.createdAt)
+                            put("sikaaValue", it.sikaaValue); put("chemicalReading", it.chemicalReading)
+                            put("certificateRequested", it.certificateRequested)
                         })
                     }
                 })
                 put("images", JSONArray().apply {
-                    images.forEach { put(JSONObject().apply { put("id", it.id); put("sampleId", it.sampleId); put("fileName", File(it.filePath).name); put("caption", it.caption); put("isCover", it.isCover); put("createdAt", it.createdAt) }) }
+                    images.forEach { put(JSONObject().apply { put("id", it.id); put("sampleId", it.sampleId); put("fileName", File(it.filePath).name); put("caption", it.caption); put("isCover", it.isCover); put("createdAt", it.createdAt); put("isCertificate", it.isCertificate) }) }
                 })
                 put("expenses", JSONArray().apply {
                     expenses.forEach { put(JSONObject().apply { put("id", it.id); put("category", it.category); put("amount", it.amount); put("note", it.note); put("dateMillis", it.dateMillis) }) }
@@ -86,6 +88,9 @@ class BackupManager(
                 put("labName", settings.labName); put("ownerName", settings.ownerName)
                 put("phone", settings.phone); put("address", settings.address)
                 put("logoFileName", settings.logoPath.takeIf { it.isNotBlank() }?.let { File(it).name } ?: "")
+                put("defaultSikaa", settings.defaultSikaa)
+                put("defaultKeptTestOnlyG", settings.defaultKeptTestOnlyG)
+                put("defaultKeptWithCertG", settings.defaultKeptWithCertG)
                 put("defaultTestingFee", settings.defaultTestingFee); put("defaultSampleWeightG", settings.defaultSampleWeightG)
                 put("silverRatePerGram", settings.silverRatePerGram); put("silverRateUpdatedAt", settings.silverRateUpdatedAt)
                 put("monthlySampleTarget", settings.monthlySampleTarget); put("monthlyRevenueTarget", settings.monthlyRevenueTarget)
@@ -167,7 +172,9 @@ class BackupManager(
                             o.getDouble("keptByLabG"), o.getString("testMode"), o.optDouble("beforeTestWeightG", 0.0),
                             o.optDouble("afterTestPureSilverG", 0.0), o.getDouble("purityPercent"), o.getDouble("fineSilverG"),
                             o.getDouble("testingFee"), o.getDouble("amountPaid"), o.getString("paymentMode"),
-                            o.optString("testedBy"), o.optString("notes"), o.optLong("createdAt")
+                            o.optString("testedBy"), o.optString("notes"), o.optLong("createdAt"),
+                            o.optDouble("sikaaValue", 100.0), o.optDouble("chemicalReading", 0.0),
+                            o.optBoolean("certificateRequested", false)
                         )
                     )
                 }
@@ -176,7 +183,7 @@ class BackupManager(
             root.optJSONArray("images")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    images.add(SampleImageEntity(o.getLong("id"), o.getLong("sampleId"), File(targetImgDir, o.getString("fileName")).absolutePath, o.optString("caption"), o.optBoolean("isCover"), o.optLong("createdAt")))
+                    images.add(SampleImageEntity(o.getLong("id"), o.getLong("sampleId"), File(targetImgDir, o.getString("fileName")).absolutePath, o.optString("caption"), o.optBoolean("isCover"), o.optLong("createdAt"), o.optBoolean("isCertificate", false)))
                 }
             }
             val expenses = mutableListOf<ExpenseEntity>()
@@ -229,7 +236,10 @@ class BackupManager(
                         labName = s.optString("labName", "ChandiLab Silver Testing"),
                         ownerName = s.optString("ownerName", "Lab Owner"),
                         phone = s.optString("phone"), address = s.optString("address"), logoPath = logoPath,
-                        defaultTestingFee = s.optDouble("defaultTestingFee", 100.0),
+                        defaultSikaa = s.optDouble("defaultSikaa", 100.0),
+                        defaultKeptTestOnlyG = s.optDouble("defaultKeptTestOnlyG", 2.5),
+                        defaultKeptWithCertG = s.optDouble("defaultKeptWithCertG", 4.5),
+                        defaultTestingFee = s.optDouble("defaultTestingFee", 0.0),
                         defaultSampleWeightG = s.optDouble("defaultSampleWeightG", 1.0),
                         silverRatePerGram = s.optDouble("silverRatePerGram", 98.5),
                         silverRateUpdatedAt = s.optLong("silverRateUpdatedAt", System.currentTimeMillis()),

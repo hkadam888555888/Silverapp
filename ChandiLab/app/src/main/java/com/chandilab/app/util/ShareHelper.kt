@@ -28,17 +28,95 @@ object ShareHelper {
         context.startActivity(Intent.createChooser(intent, title))
     }
 
+    /**
+     * Shares a certificate photo directly to the customer's WhatsApp chat (tries WhatsApp, then
+     * WhatsApp Business) with the caption attached. Falls back to the Android share chooser if
+     * WhatsApp is not installed. Android requires the user to tap Send once inside WhatsApp.
+     */
+    fun shareImageToWhatsApp(context: Context, file: File, phone: String, caption: String) {
+        if (!file.exists()) return
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val digits = ContactsHelper.toWhatsAppDigits(phone)
+        val pm = context.packageManager
+
+        val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        for (pkg in packages) {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/jpeg"
+                setPackage(pkg)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, caption)
+                if (digits.length >= 10) {
+                    putExtra("jid", "$digits@s.whatsapp.net")
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (intent.resolveActivity(pm) != null) {
+                context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.startActivity(intent)
+                return
+            }
+        }
+
+        val fallback = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, caption)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(fallback, "Send Certificate via WhatsApp"))
+    }
+
+    fun shareTextToWhatsApp(context: Context, phone: String, text: String, title: String) {
+        val digits = ContactsHelper.toWhatsAppDigits(phone)
+        val pm = context.packageManager
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                setPackage(pkg)
+                putExtra(Intent.EXTRA_TEXT, text)
+                if (digits.length >= 10) {
+                    putExtra("jid", "$digits@s.whatsapp.net")
+                }
+            }
+            if (intent.resolveActivity(pm) != null) {
+                context.startActivity(intent)
+                return
+            }
+        }
+        shareText(context, text, title)
+    }
+
+    fun buildCertificateCaption(item: SampleItem, settings: AppSettings): String = buildString {
+        appendLine("*${settings.labName}* — Silver Test Certificate")
+        appendLine("Report: ${item.sample.reportNo} (${Formatters.date(item.sample.createdAt)})")
+        appendLine("Customer: ${item.customer.name}")
+        appendLine("Item: ${item.sample.ornamentType} (${item.sample.pieces} pcs)")
+        appendLine("Gross Weight: ${Formatters.grams(item.sample.grossWeightG)}")
+        appendLine("Touch (Purity): *${Formatters.purity(item.sample.purityPercent)}*")
+        appendLine("Fine Silver: ${Formatters.grams(item.sample.fineSilverG)}")
+        if (item.amountDue > 0) appendLine("Balance Due: ${Formatters.rupees(item.amountDue)}")
+        appendLine("_Result based on tested sample._")
+    }
+
     fun buildSampleTextSummary(item: SampleItem, settings: AppSettings): String = buildString {
         appendLine("*${settings.labName}*")
         appendLine("Report: ${item.sample.reportNo} (${Formatters.date(item.sample.createdAt)})")
         appendLine("Customer: ${item.customer.name}")
         appendLine("Item: ${item.sample.ornamentType} (${item.sample.pieces} pcs)")
         if (item.sample.description.isNotBlank()) appendLine("Details: ${item.sample.description}")
+        appendLine("Type: ${if (item.sample.certificateRequested) "With Certificate" else "Test Only"}")
         appendLine("Gross Weight: ${Formatters.grams(item.sample.grossWeightG)}")
-        appendLine("Purity: *${Formatters.purity(item.sample.purityPercent)} SILVER*")
+        if (item.sample.testMode == "SIKAA_TITRATION") {
+            val testWt = item.sample.beforeTestWeightG.takeIf { it > 0.0 } ?: item.sample.sampleTakenG
+            appendLine("Sikaa: ${String.format("%.2f", item.sample.sikaaValue)} | Wt: ${Formatters.gramsPlain(testWt)}g | Reading: ${String.format("%.3f", item.sample.chemicalReading)}")
+        }
+        appendLine("Touch (Purity): *${Formatters.purity(item.sample.purityPercent)} SILVER*")
         appendLine("Fine Silver: ${Formatters.grams(item.sample.fineSilverG)}")
-        appendLine("Fee: ${Formatters.rupees(item.sample.testingFee)} | Paid: ${Formatters.rupees(item.sample.amountPaid)}")
-        if (item.amountDue > 0) appendLine("Balance Due: ${Formatters.rupees(item.amountDue)}")
+        if (item.sample.testingFee > 0) {
+            appendLine("Fee: ${Formatters.rupees(item.sample.testingFee)} | Paid: ${Formatters.rupees(item.sample.amountPaid)}")
+            if (item.amountDue > 0) appendLine("Balance Due: ${Formatters.rupees(item.amountDue)}")
+        }
         appendLine("_Result based on the tested sample._")
     }
 

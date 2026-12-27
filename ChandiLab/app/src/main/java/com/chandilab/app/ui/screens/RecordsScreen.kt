@@ -311,6 +311,16 @@ fun RecordsScreen(viewModel: MainViewModel, onSampleClick: (Long) -> Unit) {
                     }
                     item {
                         FilterChip(
+                            selected = filter.certificateOnly,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.updateFilter { it.copy(certificateOnly = !it.certificateOnly) }
+                            },
+                            label = { Text("Certificate") }
+                        )
+                    }
+                    item {
+                        FilterChip(
                             selected = filter.paymentStatus == PaymentStatus.PENDING,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)

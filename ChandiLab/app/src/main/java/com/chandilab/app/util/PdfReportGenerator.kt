@@ -97,7 +97,8 @@ class PdfReportGenerator(private val context: Context) {
         c.drawLine(300f, y + 12f, 300f, y + 74f, strokePaint(border, 1f))
         c.drawText("ORNAMENT DETAILS", 316f, y + 20f, paint(royalBlue, 9f, true))
         c.drawText(item.sample.ornamentType, 316f, y + 40f, paint(darkText, 13f, true))
-        c.drawText("Pieces: ${item.sample.pieces}  •  Mode: ${item.testMode.label}", 316f, y + 57f, paint(mutedText, 10f))
+        val certLabel = if (item.sample.certificateRequested) "With Certificate" else "Test Only"
+        c.drawText("Pieces: ${item.sample.pieces}  •  $certLabel", 316f, y + 57f, paint(mutedText, 10f))
         if (item.sample.description.isNotBlank()) c.drawText(item.sample.description.take(40), 316f, y + 73f, paint(mutedText, 10f))
 
         y += 108f
@@ -108,66 +109,75 @@ class PdfReportGenerator(private val context: Context) {
         }
         c.drawRoundRect(36f, y, 559f, y + 114f, 10f, 10f, fillPaint(purityBg))
         c.drawRoundRect(36f, y, 559f, y + 114f, 10f, 10f, strokePaint(purityColor, 2.5f))
-        c.drawText("TESTED SILVER PURITY", 297.5f, y + 28f, paint(purityColor, 10f, true, Paint.Align.CENTER))
-        c.drawText("${Formatters.purity(item.sample.purityPercent)} SILVER", 297.5f, y + 70f, paint(purityColor, 34f, true, Paint.Align.CENTER))
+        c.drawText("TESTED SILVER TOUCH (PURITY)", 297.5f, y + 28f, paint(purityColor, 10f, true, Paint.Align.CENTER))
+        c.drawText("${Formatters.purity(item.sample.purityPercent)} TOUCH", 297.5f, y + 70f, paint(purityColor, 34f, true, Paint.Align.CENTER))
         c.drawText(
             "Fine Silver Content: ${Formatters.grams(item.sample.fineSilverG)}   |   Sample Fine Silver: ${Formatters.grams(item.fineSilverInSampleG)}",
             297.5f, y + 96f, paint(darkText, 11f, true, Paint.Align.CENTER)
         )
 
         y += 138f
-        c.drawText("WEIGHT BREAKDOWN", 36f, y, paint(royalBlue, 10f, true))
+        c.drawText("ASSAY & WEIGHT BREAKDOWN", 36f, y, paint(royalBlue, 10f, true))
         y += 10f
-        val rows = listOf(
-            "Gross Ornament Weight" to Formatters.grams(item.sample.grossWeightG),
-            "Sample Taken for Test" to Formatters.grams(item.sample.sampleTakenG),
-            "Silver Retained by Lab" to Formatters.grams(item.sample.keptByLabG),
-            "Returned to Customer" to Formatters.grams(item.returnedToCustomerG)
-        ) + if (item.sample.testMode == "WEIGHT_BASED") {
-            listOf(
+        val assayRows = when (item.sample.testMode) {
+            "SIKAA_TITRATION" -> listOf(
+                "Sikaa Factor" to String.format("%.2f", item.sample.sikaaValue),
+                "Test Weight Used" to Formatters.grams(item.sample.beforeTestWeightG.takeIf { it > 0.0 } ?: item.sample.sampleTakenG),
+                "Chemical Reading" to String.format("%.3f", item.sample.chemicalReading),
+                "Formula" to "Touch = (Sikaa × Weight) ÷ Reading"
+            )
+            "WEIGHT_BASED" -> listOf(
                 "Weight Before Test" to Formatters.grams(item.sample.beforeTestWeightG),
                 "Pure Silver After Test" to Formatters.grams(item.sample.afterTestPureSilverG)
             )
-        } else emptyList()
+            else -> emptyList()
+        }
+        val rows = listOf(
+            "Gross Ornament Weight" to Formatters.grams(item.sample.grossWeightG),
+            "Sample Taken for Test" to Formatters.grams(item.sample.sampleTakenG),
+            "Silver Retained by Lab ($certLabel)" to Formatters.grams(item.sample.keptByLabG),
+            "Returned to Customer" to Formatters.grams(item.returnedToCustomerG)
+        ) + assayRows
 
-        val rowH = 26f
+        val rowH = 21f
         rows.forEachIndexed { idx, (label, value) ->
             val top = y + idx * rowH
             c.drawRect(36f, top, 559f, top + rowH, fillPaint(if (idx % 2 == 0) Color.WHITE else cardBg))
             c.drawRect(36f, top, 559f, top + rowH, strokePaint(border, 0.7f))
-            c.drawText(label, 50f, top + 17f, paint(darkText, 10.5f))
-            c.drawText(value, 545f, top + 17f, paint(darkText, 10.5f, true, Paint.Align.RIGHT))
+            c.drawText(label, 50f, top + 14.5f, paint(darkText, 9.8f))
+            c.drawText(value, 545f, top + 14.5f, paint(darkText, 9.8f, true, Paint.Align.RIGHT))
         }
-        y += rows.size * rowH + 22f
+        y += rows.size * rowH + 16f
 
-        c.drawRoundRect(36f, y, 559f, y + 54f, 8f, 8f, fillPaint(cardBg))
-        c.drawRoundRect(36f, y, 559f, y + 54f, 8f, 8f, strokePaint(border, 1f))
-        c.drawText("TESTING FEE", 52f, y + 20f, paint(mutedText, 8.5f, true))
-        c.drawText(Formatters.rupees(item.sample.testingFee), 52f, y + 40f, paint(darkText, 13f, true))
-        c.drawText("PAID", 200f, y + 20f, paint(mutedText, 8.5f, true))
-        c.drawText(Formatters.rupees(item.sample.amountPaid), 200f, y + 40f, paint(Color.parseColor("#15803D"), 13f, true))
-        c.drawText("BALANCE DUE", 340f, y + 20f, paint(mutedText, 8.5f, true))
+        c.drawRoundRect(36f, y, 559f, y + 52f, 8f, 8f, fillPaint(cardBg))
+        c.drawRoundRect(36f, y, 559f, y + 52f, 8f, 8f, strokePaint(border, 1f))
+        c.drawText("TESTING FEE", 52f, y + 18f, paint(mutedText, 8.5f, true))
+        c.drawText(Formatters.rupees(item.sample.testingFee), 52f, y + 38f, paint(darkText, 12.5f, true))
+        c.drawText("PAID", 200f, y + 18f, paint(mutedText, 8.5f, true))
+        c.drawText(Formatters.rupees(item.sample.amountPaid), 200f, y + 38f, paint(Color.parseColor("#15803D"), 12.5f, true))
+        c.drawText("BALANCE DUE", 340f, y + 18f, paint(mutedText, 8.5f, true))
         val dueColor = if (item.amountDue > 0.0) Color.parseColor("#B91C1C") else Color.parseColor("#15803D")
-        c.drawText(Formatters.rupees(item.amountDue), 340f, y + 40f, paint(dueColor, 13f, true))
-        c.drawText("STATUS", 545f, y + 20f, paint(mutedText, 8.5f, true, Paint.Align.RIGHT))
-        c.drawText("${item.paymentStatus.label} (${item.paymentMode.label})", 545f, y + 40f, paint(darkText, 11f, true, Paint.Align.RIGHT))
-        y += 72f
+        c.drawText(Formatters.rupees(item.amountDue), 340f, y + 38f, paint(dueColor, 12.5f, true))
+        c.drawText("STATUS", 545f, y + 18f, paint(mutedText, 8.5f, true, Paint.Align.RIGHT))
+        c.drawText("${item.paymentStatus.label} (${item.paymentMode.label})", 545f, y + 38f, paint(darkText, 10.5f, true, Paint.Align.RIGHT))
+        y += 66f
 
         val coverPath = item.coverImage?.filePath
-        if (coverPath != null && File(coverPath).exists() && y < 650f) {
+        if (coverPath != null && File(coverPath).exists() && y < 680f) {
             try {
                 BitmapFactory.decodeFile(coverPath)?.let { bmp ->
-                    val ratio = minOf(240f / bmp.width, 140f / bmp.height)
+                    val maxH = (748f - y).coerceIn(60f, 125f)
+                    val ratio = minOf(230f / bmp.width, maxH / bmp.height)
                     val drawW = bmp.width * ratio
                     val drawH = bmp.height * ratio
                     c.drawText("SAMPLE PHOTO", 36f, y + 10f, paint(royalBlue, 9f, true))
-                    c.drawRect(34f, y + 16f, 38f + drawW, y + 20f + drawH, strokePaint(border, 1f))
-                    c.drawBitmap(bmp, null, RectF(36f, y + 18f, 36f + drawW, y + 18f + drawH), null)
+                    c.drawRect(34f, y + 14f, 38f + drawW, y + 18f + drawH, strokePaint(border, 1f))
+                    c.drawBitmap(bmp, null, RectF(36f, y + 16f, 36f + drawW, y + 16f + drawH), null)
                     bmp.recycle()
                 }
             } catch (_: Exception) {}
         }
-        if (item.sample.notes.isNotBlank()) c.drawText("Notes: ${item.sample.notes.take(80)}", 300f, y + 36f, paint(mutedText, 9.5f))
+        if (item.sample.notes.isNotBlank()) c.drawText("Notes: ${item.sample.notes.take(80)}", 300f, y + 32f, paint(mutedText, 9.5f))
 
         c.drawLine(375f, 768f, 559f, 768f, strokePaint(darkText, 1f))
         c.drawText("Tested By: ${item.sample.testedBy.ifBlank { settings.ownerName }}", 467f, 784f, paint(darkText, 10f, true, Paint.Align.CENTER))

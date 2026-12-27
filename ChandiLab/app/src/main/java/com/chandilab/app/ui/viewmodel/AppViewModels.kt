@@ -1,5 +1,6 @@
 package com.chandilab.app.ui.viewmodel
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -28,6 +29,7 @@ import com.chandilab.app.domain.SampleFilter
 import com.chandilab.app.domain.SampleItem
 import com.chandilab.app.domain.SortOption
 import com.chandilab.app.domain.UndoEvent
+import com.chandilab.app.util.ContactsHelper
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -238,18 +240,55 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun addPhotoToSample(sampleId: Long, uri: Uri) {
+    fun addPhotoToSample(
+        sampleId: Long,
+        uri: Uri,
+        isCertificate: Boolean = false,
+        onSaved: ((String) -> Unit)? = null
+    ) {
         viewModelScope.launch {
             val path = container.imageStorage.compressAndSaveFromUri(uri)
-            if (path != null) { repo.addImageToSample(sampleId, path); _toastMessage.tryEmit("Photo added") }
-            else _toastMessage.tryEmit("Could not load photo")
+            if (path != null) {
+                repo.addImageToSample(sampleId, path, isCertificate = isCertificate)
+                _toastMessage.tryEmit(if (isCertificate) "Certificate saved" else "Photo added")
+                onSaved?.invoke(path)
+            } else {
+                _toastMessage.tryEmit("Could not load photo")
+            }
         }
     }
 
-    fun addCameraPhotoToSample(sampleId: Long, file: File) {
+    fun addCameraPhotoToSample(
+        sampleId: Long,
+        file: File,
+        isCertificate: Boolean = false,
+        onSaved: ((String) -> Unit)? = null
+    ) {
         viewModelScope.launch {
-            val path = container.imageStorage.compressAndSaveFromUri(Uri.fromFile(file)); file.delete()
-            if (path != null) { repo.addImageToSample(sampleId, path); _toastMessage.tryEmit("Photo captured") }
+            val path = container.imageStorage.compressAndSaveFromUri(Uri.fromFile(file))
+            file.delete()
+            if (path != null) {
+                repo.addImageToSample(sampleId, path, isCertificate = isCertificate)
+                _toastMessage.tryEmit(if (isCertificate) "Certificate saved" else "Photo captured")
+                onSaved?.invoke(path)
+            } else {
+                _toastMessage.tryEmit("Could not save photo")
+            }
+        }
+    }
+
+    fun importAllContacts(context: Context) {
+        viewModelScope.launch {
+            val contacts = ContactsHelper.readAllPhoneContacts(context)
+            if (contacts.isEmpty()) {
+                _toastMessage.tryEmit("No phone contacts found")
+                return@launch
+            }
+            val added = repo.importContacts(contacts)
+            _toastMessage.tryEmit(
+                if (added > 0) "Imported $added new contact(s) from phone"
+                else "All phone contacts are already synced"
+            )
         }
     }
 
@@ -288,7 +327,8 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
                 (f.dateStartMillis == null || item.sample.createdAt >= Formatters.startOfDay(f.dateStartMillis)) &&
                 (f.dateEndMillis == null || item.sample.createdAt <= Formatters.endOfDay(f.dateEndMillis)) &&
                 (f.purityBand == null || item.purityBand == f.purityBand) &&
-                (f.paymentStatus == null || item.paymentStatus == f.paymentStatus)
+                (f.paymentStatus == null || item.paymentStatus == f.paymentStatus) &&
+                (!f.certificateOnly || item.sample.certificateRequested)
         }
         return when (f.sort) {
             SortOption.NEWEST -> filtered.sortedByDescending { it.sample.createdAt }

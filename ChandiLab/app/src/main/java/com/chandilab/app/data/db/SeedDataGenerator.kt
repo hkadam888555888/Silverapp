@@ -87,25 +87,21 @@ object SeedDataGenerator {
             val ornament = spec.first
             val gross = ((spec.second.start + rng.nextDouble() * (spec.second.endInclusive - spec.second.start)) * 100.0).roundToInt() / 100.0
             val sampleTaken = if (gross > 8.0) 1.0 else 0.5
-            val keptByLab = when {
-                gross >= 100.0 -> 0.5 + rng.nextInt(0, 3) * 0.25
-                gross >= 25.0 -> 0.25 + rng.nextInt(0, 3) * 0.1
-                else -> 0.1
-            }
+            val certRequested = rng.nextInt(100) < 35
+            val keptByLab = if (certRequested) {
+                if (rng.nextBoolean()) 4.5 else 5.0
+            } else {
+                if (rng.nextBoolean()) 2.5 else 3.0
+            }.coerceAtMost(gross)
             val rawPurity = spec.third.start + rng.nextDouble() * (spec.third.endInclusive - spec.third.start)
-            val isWeightMode = rng.nextInt(100) < 75
-            val beforeTest = if (isWeightMode) sampleTaken else 0.0
-            val afterTest = if (isWeightMode) ((beforeTest * rawPurity / 100.0) * 1000.0).roundToInt() / 1000.0 else 0.0
-            val purity = if (isWeightMode) Calculations.purityFromWeights(beforeTest, afterTest) else rawPurity
-            val fee = when {
-                gross >= 250.0 -> 200.0
-                gross >= 100.0 -> 150.0
-                ornament == "Coin" -> 80.0
-                else -> 100.0
-            }
+            val sikaa = 100.0
+            val chemReading = ((sikaa * sampleTaken / rawPurity) * 1000.0).roundToInt() / 1000.0
+            val purity = Calculations.touchFromSikaa(sikaa, sampleTaken, chemReading).coerceAtMost(100.0)
+            val fee = if (certRequested) 100.0 else 0.0
             val (mode, paid) = when {
-                idx in listOf(88, 84, 72, 65, 52, 41) -> "PENDING" to 0.0
-                idx in listOf(86, 78, 59, 46) -> "SPLIT" to (fee * 0.5)
+                certRequested && idx in listOf(88, 84, 72, 65, 52, 41) -> "PENDING" to 0.0
+                certRequested && idx in listOf(86, 78, 59, 46) -> "SPLIT" to (fee * 0.5)
+                fee == 0.0 -> "CASH" to 0.0
                 rng.nextInt(100) < 55 -> "CASH" to fee
                 else -> "UPI" to fee
             }
@@ -122,9 +118,9 @@ object SeedDataGenerator {
                 grossWeightG = gross,
                 sampleTakenG = sampleTaken,
                 keptByLabG = keptByLab,
-                testMode = if (isWeightMode) "WEIGHT_BASED" else "DIRECT_PERCENT",
-                beforeTestWeightG = beforeTest,
-                afterTestPureSilverG = afterTest,
+                testMode = "SIKAA_TITRATION",
+                beforeTestWeightG = sampleTaken,
+                afterTestPureSilverG = 0.0,
                 purityPercent = purity,
                 fineSilverG = Calculations.fineSilverG(gross, purity),
                 testingFee = fee,
@@ -132,7 +128,10 @@ object SeedDataGenerator {
                 paymentMode = mode,
                 testedBy = testers[rng.nextInt(testers.size)],
                 notes = if (idx % 11 == 0) "Customer requested urgent verbal check" else "",
-                createdAt = ts
+                createdAt = ts,
+                sikaaValue = sikaa,
+                chemicalReading = chemReading,
+                certificateRequested = certRequested
             )
         }
 

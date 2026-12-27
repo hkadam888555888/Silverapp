@@ -1,5 +1,9 @@
 package com.chandilab.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,9 +22,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.People
@@ -50,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chandilab.app.data.db.CustomerEntity
 import com.chandilab.app.domain.Formatters
@@ -62,6 +69,7 @@ import com.chandilab.app.ui.components.SectionHeader
 import com.chandilab.app.ui.components.dialPhoneNumber
 import com.chandilab.app.ui.theme.LocalAssayPalette
 import com.chandilab.app.ui.viewmodel.MainViewModel
+import com.chandilab.app.util.ShareHelper
 
 private enum class CustomerSort(val label: String) {
     AZ("A–Z"),
@@ -94,12 +102,38 @@ fun CustomersScreen(viewModel: MainViewModel, onCustomerClick: (Long) -> Unit) {
         }
     }
 
+    val importPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.importAllContacts(context)
+        else viewModel.emitToast("Contacts permission needed to import phone contacts")
+    }
+
+    fun triggerImportContacts() {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        if (granted) viewModel.importAllContacts(context)
+        else importPermLauncher.launch(Manifest.permission.READ_CONTACTS)
+    }
+
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
             modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Customers (${filtered.size})", style = MaterialTheme.typography.headlineMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Customers (${filtered.size})", style = MaterialTheme.typography.headlineMedium)
+                OutlinedButton(
+                    onClick = { triggerImportContacts() },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Default.Contacts, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Sync Phone", style = MaterialTheme.typography.labelMedium)
+                }
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -315,12 +349,22 @@ fun CustomerDetailScreen(
                             if (summary.customer.phone.isNotBlank()) {
                                 OutlinedButton(
                                     onClick = { dialPhoneNumber(context, summary.customer.phone) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(1f)
+                                    shape = RoundedCornerShape(10.dp)
                                 ) {
                                     Icon(Icons.Default.Call, null, tint = p.purityGreen, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Call")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        ShareHelper.shareTextToWhatsApp(
+                                            context,
+                                            summary.customer.phone,
+                                            "Namaste ${summary.customer.name},",
+                                            "Message on WhatsApp"
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Chat, null, tint = p.purityGreen, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }

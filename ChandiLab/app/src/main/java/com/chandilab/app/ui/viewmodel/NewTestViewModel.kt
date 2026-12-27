@@ -35,14 +35,15 @@ data class NewTestUiState(
     val description: String = "",
     val pieces: Int = 1,
     val grossWeightStr: String = "",
-    val sampleTakenStr: String = "1.000",
-    val keptByLabStr: String = "0.250",
-    val testMode: TestMode = TestMode.WEIGHT_BASED,
-    val beforeTestStr: String = "1.000",
-    val afterTestStr: String = "",
-    val directPurityStr: String = "",
-    val testingFeeStr: String = "100",
-    val amountPaidStr: String = "100",
+    val certificateRequested: Boolean = false,
+    val keptByLabStr: String = "2.500",
+    val defaultKeptTestOnlyG: Double = 2.5,
+    val defaultKeptWithCertG: Double = 4.5,
+    val sikaaStr: String = "100",
+    val testWeightStr: String = "1.000",
+    val chemicalReadingStr: String = "",
+    val testingFeeStr: String = "0",
+    val amountPaidStr: String = "0",
     val paymentMode: PaymentMode = PaymentMode.CASH,
     val testedBy: String = "",
     val notes: String = "",
@@ -56,6 +57,9 @@ data class NewTestUiState(
 ) {
     val effectiveOrnamentType: String
         get() = if (ornamentType == "Other") customOrnamentType.trim() else ornamentType
+
+    val latestCertificateImage: PendingImageDraft?
+        get() = images.lastOrNull { it.isCertificate }
 }
 
 class NewTestViewModel(
@@ -80,15 +84,22 @@ class NewTestViewModel(
             allSamplesCache = repo.sampleItemsFlow.first()
             val restoredName = savedStateHandle.get<String>("customerName")
             when {
-                editSampleId != null && editSampleId > 0L && restoredName == null -> loadSample(editSampleId, false, settings.silverRatePerGram)
-                duplicateSampleId != null && duplicateSampleId > 0L && restoredName == null -> loadSample(duplicateSampleId, true, settings.silverRatePerGram)
-                restoredName != null -> restoreFromSavedState(settings.silverRatePerGram)
+                editSampleId != null && editSampleId > 0L && restoredName == null ->
+                    loadSample(editSampleId, false, settings.silverRatePerGram, settings.defaultKeptTestOnlyG, settings.defaultKeptWithCertG, settings.defaultSikaa)
+                duplicateSampleId != null && duplicateSampleId > 0L && restoredName == null ->
+                    loadSample(duplicateSampleId, true, settings.silverRatePerGram, settings.defaultKeptTestOnlyG, settings.defaultKeptWithCertG, settings.defaultSikaa)
+                restoredName != null ->
+                    restoreFromSavedState(settings.silverRatePerGram, settings.defaultKeptTestOnlyG, settings.defaultKeptWithCertG)
                 else -> {
+                    val feeStr = formatMoneyInput(settings.defaultTestingFee)
                     _state.value = _state.value.copy(
-                        sampleTakenStr = Formatters.gramsPlain(settings.defaultSampleWeightG),
-                        beforeTestStr = Formatters.gramsPlain(settings.defaultSampleWeightG),
-                        testingFeeStr = settings.defaultTestingFee.toInt().toString(),
-                        amountPaidStr = settings.defaultTestingFee.toInt().toString(),
+                        sikaaStr = formatSikaaInput(settings.defaultSikaa),
+                        testWeightStr = Formatters.gramsPlain(settings.defaultSampleWeightG),
+                        keptByLabStr = Formatters.gramsPlain(settings.defaultKeptTestOnlyG),
+                        defaultKeptTestOnlyG = settings.defaultKeptTestOnlyG,
+                        defaultKeptWithCertG = settings.defaultKeptWithCertG,
+                        testingFeeStr = feeStr,
+                        amountPaidStr = feeStr,
                         testedBy = settings.ownerName,
                         silverRatePerGram = settings.silverRatePerGram
                     )
@@ -98,144 +109,276 @@ class NewTestViewModel(
         }
     }
 
-    private fun loadSample(id: Long, isDuplicate: Boolean, silverRate: Double) {
+    private fun loadSample(
+        id: Long,
+        isDuplicate: Boolean,
+        silverRate: Double,
+        defaultTestOnlyG: Double,
+        defaultWithCertG: Double,
+        defaultSikaa: Double
+    ) {
         val found = allSamplesCache.firstOrNull { it.id == id } ?: return
-        val s = found.sample; val mode = TestMode.fromString(s.testMode)
+        val s = found.sample
         val isCustom = !OrnamentTypes.PRESETS.contains(s.ornamentType)
+        val testWt = s.beforeTestWeightG.takeIf { it > 0.0 } ?: s.sampleTakenG.takeIf { it > 0.0 } ?: 1.0
         _state.value = NewTestUiState(
             editingSampleId = if (isDuplicate) null else s.id,
             editingReportNo = if (isDuplicate) null else s.reportNo,
             editingCreatedAt = if (isDuplicate) null else s.createdAt,
-            customerName = found.customer.name, customerPhone = found.customer.phone, customerVillage = found.customer.village,
-            ornamentType = if (isCustom) "Other" else s.ornamentType, customOrnamentType = if (isCustom) s.ornamentType else "",
-            description = s.description, pieces = s.pieces,
-            grossWeightStr = Formatters.gramsPlain(s.grossWeightG), sampleTakenStr = Formatters.gramsPlain(s.sampleTakenG), keptByLabStr = Formatters.gramsPlain(s.keptByLabG),
-            testMode = mode,
-            beforeTestStr = if (s.beforeTestWeightG > 0) Formatters.gramsPlain(s.beforeTestWeightG) else "",
-            afterTestStr = if (!isDuplicate && s.afterTestPureSilverG > 0) Formatters.gramsPlain(s.afterTestPureSilverG) else "",
-            directPurityStr = if (!isDuplicate && mode == TestMode.DIRECT_PERCENT) String.format("%.2f", s.purityPercent) else "",
-            testingFeeStr = if (s.testingFee % 1.0 == 0.0) s.testingFee.toInt().toString() else s.testingFee.toString(),
-            amountPaidStr = if (s.amountPaid % 1.0 == 0.0) s.amountPaid.toInt().toString() else s.amountPaid.toString(),
-            paymentMode = PaymentMode.fromString(s.paymentMode), testedBy = s.testedBy, notes = s.notes,
-            images = if (isDuplicate) emptyList() else found.images.map { PendingImageDraft(it.id, it.filePath, it.caption, it.isCover) },
+            customerName = found.customer.name,
+            customerPhone = found.customer.phone,
+            customerVillage = found.customer.village,
+            ornamentType = if (isCustom) "Other" else s.ornamentType,
+            customOrnamentType = if (isCustom) s.ornamentType else "",
+            description = s.description,
+            pieces = s.pieces,
+            grossWeightStr = Formatters.gramsPlain(s.grossWeightG),
+            certificateRequested = s.certificateRequested,
+            keptByLabStr = Formatters.gramsPlain(s.keptByLabG),
+            defaultKeptTestOnlyG = defaultTestOnlyG,
+            defaultKeptWithCertG = defaultWithCertG,
+            sikaaStr = formatSikaaInput(if (s.sikaaValue > 0.0) s.sikaaValue else defaultSikaa),
+            testWeightStr = Formatters.gramsPlain(testWt),
+            chemicalReadingStr = if (!isDuplicate && s.chemicalReading > 0.0) Formatters.gramsPlain(s.chemicalReading) else "",
+            testingFeeStr = formatMoneyInput(s.testingFee),
+            amountPaidStr = formatMoneyInput(s.amountPaid),
+            paymentMode = PaymentMode.fromString(s.paymentMode),
+            testedBy = s.testedBy,
+            notes = s.notes,
+            images = if (isDuplicate) emptyList() else found.images.map {
+                PendingImageDraft(it.id, it.filePath, it.caption, it.isCover, it.isCertificate)
+            },
             silverRatePerGram = silverRate
         )
-        persistDraft(); recompute(); updateReferencePanel()
+        persistDraft()
+        recompute()
+        updateReferencePanel()
     }
 
-    private fun restoreFromSavedState(silverRate: Double) {
+    private fun restoreFromSavedState(silverRate: Double, defaultTestOnlyG: Double, defaultWithCertG: Double) {
         _state.value = _state.value.copy(
-            customerName = savedStateHandle["customerName"] ?: "", customerPhone = savedStateHandle["customerPhone"] ?: "",
-            customerVillage = savedStateHandle["customerVillage"] ?: "", ornamentType = savedStateHandle["ornamentType"] ?: "Anklet/Payal",
-            customOrnamentType = savedStateHandle["customOrnamentType"] ?: "", description = savedStateHandle["description"] ?: "",
-            pieces = savedStateHandle["pieces"] ?: 1, grossWeightStr = savedStateHandle["grossWeightStr"] ?: "",
-            sampleTakenStr = savedStateHandle["sampleTakenStr"] ?: "1.000", keptByLabStr = savedStateHandle["keptByLabStr"] ?: "0.250",
-            testMode = TestMode.fromString(savedStateHandle["testMode"] ?: "WEIGHT_BASED"),
-            beforeTestStr = savedStateHandle["beforeTestStr"] ?: "", afterTestStr = savedStateHandle["afterTestStr"] ?: "",
-            directPurityStr = savedStateHandle["directPurityStr"] ?: "", testingFeeStr = savedStateHandle["testingFeeStr"] ?: "100",
-            amountPaidStr = savedStateHandle["amountPaidStr"] ?: "100", paymentMode = PaymentMode.fromString(savedStateHandle["paymentMode"] ?: "CASH"),
-            testedBy = savedStateHandle["testedBy"] ?: "", notes = savedStateHandle["notes"] ?: "", silverRatePerGram = silverRate
+            customerName = savedStateHandle["customerName"] ?: "",
+            customerPhone = savedStateHandle["customerPhone"] ?: "",
+            customerVillage = savedStateHandle["customerVillage"] ?: "",
+            ornamentType = savedStateHandle["ornamentType"] ?: "Anklet/Payal",
+            customOrnamentType = savedStateHandle["customOrnamentType"] ?: "",
+            description = savedStateHandle["description"] ?: "",
+            pieces = savedStateHandle["pieces"] ?: 1,
+            grossWeightStr = savedStateHandle["grossWeightStr"] ?: "",
+            certificateRequested = savedStateHandle["certificateRequested"] ?: false,
+            keptByLabStr = savedStateHandle["keptByLabStr"] ?: Formatters.gramsPlain(defaultTestOnlyG),
+            defaultKeptTestOnlyG = defaultTestOnlyG,
+            defaultKeptWithCertG = defaultWithCertG,
+            sikaaStr = savedStateHandle["sikaaStr"] ?: "100",
+            testWeightStr = savedStateHandle["testWeightStr"] ?: "1.000",
+            chemicalReadingStr = savedStateHandle["chemicalReadingStr"] ?: "",
+            testingFeeStr = savedStateHandle["testingFeeStr"] ?: "0",
+            amountPaidStr = savedStateHandle["amountPaidStr"] ?: "0",
+            paymentMode = PaymentMode.fromString(savedStateHandle["paymentMode"] ?: "CASH"),
+            testedBy = savedStateHandle["testedBy"] ?: "",
+            notes = savedStateHandle["notes"] ?: "",
+            silverRatePerGram = silverRate
         )
-        recompute(); updateReferencePanel()
+        recompute()
+        updateReferencePanel()
     }
 
     private fun persistDraft() {
         val st = _state.value
-        savedStateHandle["customerName"] = st.customerName; savedStateHandle["customerPhone"] = st.customerPhone
-        savedStateHandle["customerVillage"] = st.customerVillage; savedStateHandle["ornamentType"] = st.ornamentType
-        savedStateHandle["customOrnamentType"] = st.customOrnamentType; savedStateHandle["description"] = st.description
-        savedStateHandle["pieces"] = st.pieces; savedStateHandle["grossWeightStr"] = st.grossWeightStr
-        savedStateHandle["sampleTakenStr"] = st.sampleTakenStr; savedStateHandle["keptByLabStr"] = st.keptByLabStr
-        savedStateHandle["testMode"] = st.testMode.name; savedStateHandle["beforeTestStr"] = st.beforeTestStr
-        savedStateHandle["afterTestStr"] = st.afterTestStr; savedStateHandle["directPurityStr"] = st.directPurityStr
-        savedStateHandle["testingFeeStr"] = st.testingFeeStr; savedStateHandle["amountPaidStr"] = st.amountPaidStr
-        savedStateHandle["paymentMode"] = st.paymentMode.name; savedStateHandle["testedBy"] = st.testedBy; savedStateHandle["notes"] = st.notes
+        savedStateHandle["customerName"] = st.customerName
+        savedStateHandle["customerPhone"] = st.customerPhone
+        savedStateHandle["customerVillage"] = st.customerVillage
+        savedStateHandle["ornamentType"] = st.ornamentType
+        savedStateHandle["customOrnamentType"] = st.customOrnamentType
+        savedStateHandle["description"] = st.description
+        savedStateHandle["pieces"] = st.pieces
+        savedStateHandle["grossWeightStr"] = st.grossWeightStr
+        savedStateHandle["certificateRequested"] = st.certificateRequested
+        savedStateHandle["keptByLabStr"] = st.keptByLabStr
+        savedStateHandle["sikaaStr"] = st.sikaaStr
+        savedStateHandle["testWeightStr"] = st.testWeightStr
+        savedStateHandle["chemicalReadingStr"] = st.chemicalReadingStr
+        savedStateHandle["testingFeeStr"] = st.testingFeeStr
+        savedStateHandle["amountPaidStr"] = st.amountPaidStr
+        savedStateHandle["paymentMode"] = st.paymentMode.name
+        savedStateHandle["testedBy"] = st.testedBy
+        savedStateHandle["notes"] = st.notes
     }
 
     fun updateField(transform: (NewTestUiState) -> NewTestUiState) {
-        _state.value = transform(_state.value); persistDraft(); recompute(); updateReferencePanel()
+        _state.value = transform(_state.value)
+        persistDraft()
+        recompute()
+        updateReferencePanel()
     }
 
-    fun selectPaymentMode(mode: PaymentMode) = updateField { st ->
-        st.copy(paymentMode = mode, amountPaidStr = when (mode) {
-            PaymentMode.CASH, PaymentMode.UPI -> st.testingFeeStr
-            PaymentMode.PENDING -> "0"
-            PaymentMode.SPLIT -> st.amountPaidStr
-        })
-    }
-
-    fun reuseReferenceSample(item: SampleItem) {
-        val s = item.sample; val isCustom = !OrnamentTypes.PRESETS.contains(s.ornamentType)
+    fun setCertificateRequested(requested: Boolean) {
         updateField { st ->
+            val suggestedKept = if (requested) st.defaultKeptWithCertG else st.defaultKeptTestOnlyG
             st.copy(
-                ornamentType = if (isCustom) "Other" else s.ornamentType, customOrnamentType = if (isCustom) s.ornamentType else "",
-                description = s.description, pieces = s.pieces,
-                grossWeightStr = Formatters.gramsPlain(s.grossWeightG), sampleTakenStr = Formatters.gramsPlain(s.sampleTakenG),
-                keptByLabStr = Formatters.gramsPlain(s.keptByLabG), beforeTestStr = Formatters.gramsPlain(s.sampleTakenG),
-                afterTestStr = "", directPurityStr = ""
+                certificateRequested = requested,
+                keptByLabStr = Formatters.gramsPlain(suggestedKept)
             )
         }
     }
 
-    fun addPhotoFromUri(uri: Uri) = viewModelScope.launch {
-        val path = container.imageStorage.compressAndSaveFromUri(uri) ?: return@launch
-        _state.value = _state.value.let { it.copy(images = it.images + PendingImageDraft(filePath = path, isCover = it.images.isEmpty())) }
+    fun selectContact(name: String, phone: String) {
+        updateField { st ->
+            st.copy(
+                customerName = name.ifBlank { st.customerName },
+                customerPhone = phone.ifBlank { st.customerPhone }
+            )
+        }
     }
 
-    fun addPhotoFromCameraFile(file: File) = viewModelScope.launch {
-        val path = container.imageStorage.compressAndSaveFromUri(Uri.fromFile(file)); file.delete()
-        if (path != null) _state.value = _state.value.let { it.copy(images = it.images + PendingImageDraft(filePath = path, isCover = it.images.isEmpty())) }
+    fun selectPaymentMode(mode: PaymentMode) = updateField { st ->
+        st.copy(
+            paymentMode = mode,
+            amountPaidStr = when (mode) {
+                PaymentMode.CASH, PaymentMode.UPI -> st.testingFeeStr
+                PaymentMode.PENDING -> "0"
+                PaymentMode.SPLIT -> st.amountPaidStr
+            }
+        )
+    }
+
+    fun reuseReferenceSample(item: SampleItem) {
+        val s = item.sample
+        val isCustom = !OrnamentTypes.PRESETS.contains(s.ornamentType)
+        val testWt = s.beforeTestWeightG.takeIf { it > 0.0 } ?: s.sampleTakenG.takeIf { it > 0.0 } ?: 1.0
+        updateField { st ->
+            st.copy(
+                ornamentType = if (isCustom) "Other" else s.ornamentType,
+                customOrnamentType = if (isCustom) s.ornamentType else "",
+                description = s.description,
+                pieces = s.pieces,
+                grossWeightStr = Formatters.gramsPlain(s.grossWeightG),
+                certificateRequested = s.certificateRequested,
+                keptByLabStr = Formatters.gramsPlain(s.keptByLabG),
+                testWeightStr = Formatters.gramsPlain(testWt),
+                chemicalReadingStr = ""
+            )
+        }
+    }
+
+    fun addPhotoFromUri(uri: Uri, isCertificate: Boolean = false) = viewModelScope.launch {
+        val path = container.imageStorage.compressAndSaveFromUri(uri) ?: return@launch
+        _state.value = _state.value.let { st ->
+            val hasRegularCover = st.images.any { img -> img.isCover && !img.isCertificate }
+            val draft = PendingImageDraft(
+                filePath = path,
+                caption = if (isCertificate) "Certificate" else "",
+                isCover = !isCertificate && !hasRegularCover,
+                isCertificate = isCertificate
+            )
+            st.copy(images = st.images + draft)
+        }
+    }
+
+    fun addPhotoFromCameraFile(file: File, isCertificate: Boolean = false) = viewModelScope.launch {
+        val path = container.imageStorage.compressAndSaveFromUri(Uri.fromFile(file))
+        file.delete()
+        if (path != null) {
+            _state.value = _state.value.let { st ->
+                val hasRegularCover = st.images.any { img -> img.isCover && !img.isCertificate }
+                val draft = PendingImageDraft(
+                    filePath = path,
+                    caption = if (isCertificate) "Certificate" else "",
+                    isCover = !isCertificate && !hasRegularCover,
+                    isCertificate = isCertificate
+                )
+                st.copy(images = st.images + draft)
+            }
+        }
     }
 
     fun removePhoto(index: Int) {
         val cur = _state.value.images.toMutableList()
         if (index !in cur.indices) return
         val removed = cur.removeAt(index)
-        if (removed.isCover && cur.isNotEmpty()) cur[0] = cur[0].copy(isCover = true)
+        if (removed.isCover && cur.isNotEmpty()) {
+            val nextIdx = cur.indexOfFirst { !it.isCertificate }.takeIf { it >= 0 } ?: 0
+            cur[nextIdx] = cur[nextIdx].copy(isCover = true)
+        }
         _state.value = _state.value.copy(images = cur)
     }
 
-    fun setCoverPhoto(index: Int) { _state.value = _state.value.copy(images = _state.value.images.mapIndexed { i, img -> img.copy(isCover = i == index) }) }
-    fun updatePhotoCaption(index: Int, caption: String) { _state.value = _state.value.copy(images = _state.value.images.mapIndexed { i, img -> if (i == index) img.copy(caption = caption) else img }) }
+    fun setCoverPhoto(index: Int) {
+        _state.value = _state.value.copy(
+            images = _state.value.images.mapIndexed { i, img -> img.copy(isCover = i == index) }
+        )
+    }
+
+    fun updatePhotoCaption(index: Int, caption: String) {
+        _state.value = _state.value.copy(
+            images = _state.value.images.mapIndexed { i, img -> if (i == index) img.copy(caption = caption) else img }
+        )
+    }
 
     fun resetForAnother() = viewModelScope.launch {
         val settings = repo.settingsFlow.first()
         allSamplesCache = repo.sampleItemsFlow.first()
+        val feeStr = formatMoneyInput(settings.defaultTestingFee)
         _state.value = NewTestUiState(
-            sampleTakenStr = Formatters.gramsPlain(settings.defaultSampleWeightG),
-            beforeTestStr = Formatters.gramsPlain(settings.defaultSampleWeightG),
-            testingFeeStr = settings.defaultTestingFee.toInt().toString(),
-            amountPaidStr = settings.defaultTestingFee.toInt().toString(),
-            testedBy = settings.ownerName, silverRatePerGram = settings.silverRatePerGram
+            sikaaStr = formatSikaaInput(settings.defaultSikaa),
+            testWeightStr = Formatters.gramsPlain(settings.defaultSampleWeightG),
+            keptByLabStr = Formatters.gramsPlain(settings.defaultKeptTestOnlyG),
+            defaultKeptTestOnlyG = settings.defaultKeptTestOnlyG,
+            defaultKeptWithCertG = settings.defaultKeptWithCertG,
+            testingFeeStr = feeStr,
+            amountPaidStr = feeStr,
+            testedBy = settings.ownerName,
+            silverRatePerGram = settings.silverRatePerGram
         )
-        _referenceHint.value = null; persistDraft(); recompute()
+        _referenceHint.value = null
+        persistDraft()
+        recompute()
     }
 
     fun save() {
         if (_state.value.isSaving) return
         recompute()
         val refreshed = _state.value
-        if (refreshed.errors.hasErrors) { _state.value = refreshed.copy(showValidation = true); return }
+        if (refreshed.errors.hasErrors) {
+            _state.value = refreshed.copy(showValidation = true)
+            return
+        }
         _state.value = refreshed.copy(isSaving = true)
         viewModelScope.launch {
             val r = refreshed.liveResult
+            val testWt = refreshed.testWeightStr.toDoubleOrNull() ?: 0.0
             val savedId = repo.saveSampleWithImages(
-                existingSampleId = refreshed.editingSampleId, existingReportNo = refreshed.editingReportNo, existingCreatedAt = refreshed.editingCreatedAt,
-                customerName = refreshed.customerName, customerPhone = refreshed.customerPhone, customerVillage = refreshed.customerVillage,
+                existingSampleId = refreshed.editingSampleId,
+                existingReportNo = refreshed.editingReportNo,
+                existingCreatedAt = refreshed.editingCreatedAt,
+                customerName = refreshed.customerName,
+                customerPhone = refreshed.customerPhone,
+                customerVillage = refreshed.customerVillage,
                 sampleBuilder = { custId, reportNo, createdAt ->
                     SampleEntity(
-                        id = refreshed.editingSampleId ?: 0L, reportNo = reportNo, customerId = custId,
-                        ornamentType = refreshed.effectiveOrnamentType, description = refreshed.description.trim(), pieces = refreshed.pieces,
+                        id = refreshed.editingSampleId ?: 0L,
+                        reportNo = reportNo,
+                        customerId = custId,
+                        ornamentType = refreshed.effectiveOrnamentType,
+                        description = refreshed.description.trim(),
+                        pieces = refreshed.pieces,
                         grossWeightG = refreshed.grossWeightStr.toDoubleOrNull() ?: 0.0,
-                        sampleTakenG = refreshed.sampleTakenStr.toDoubleOrNull() ?: 0.0,
+                        sampleTakenG = testWt,
                         keptByLabG = refreshed.keptByLabStr.toDoubleOrNull() ?: 0.0,
-                        testMode = refreshed.testMode.name,
-                        beforeTestWeightG = if (refreshed.testMode == TestMode.WEIGHT_BASED) refreshed.beforeTestStr.toDoubleOrNull() ?: 0.0 else 0.0,
-                        afterTestPureSilverG = if (refreshed.testMode == TestMode.WEIGHT_BASED) refreshed.afterTestStr.toDoubleOrNull() ?: 0.0 else 0.0,
-                        purityPercent = r.purityPercent, fineSilverG = r.fineSilverG,
+                        testMode = TestMode.SIKAA_TITRATION.name,
+                        beforeTestWeightG = testWt,
+                        afterTestPureSilverG = 0.0,
+                        sikaaValue = refreshed.sikaaStr.toDoubleOrNull() ?: 100.0,
+                        chemicalReading = refreshed.chemicalReadingStr.toDoubleOrNull() ?: 0.0,
+                        certificateRequested = refreshed.certificateRequested,
+                        purityPercent = r.purityPercent,
+                        fineSilverG = r.fineSilverG,
                         testingFee = refreshed.testingFeeStr.toDoubleOrNull() ?: 0.0,
                         amountPaid = refreshed.amountPaidStr.toDoubleOrNull() ?: 0.0,
-                        paymentMode = refreshed.paymentMode.name, testedBy = refreshed.testedBy.trim(), notes = refreshed.notes.trim(), createdAt = createdAt
+                        paymentMode = refreshed.paymentMode.name,
+                        testedBy = refreshed.testedBy.trim(),
+                        notes = refreshed.notes.trim(),
+                        createdAt = createdAt
                     )
                 },
                 pendingImages = refreshed.images
@@ -246,9 +389,19 @@ class NewTestViewModel(
 
     private fun recompute() {
         val st = _state.value
-        val (errors, result) = Calculations.validateAndCompute(
-            st.customerName, st.effectiveOrnamentType, st.pieces, st.grossWeightStr, st.sampleTakenStr, st.keptByLabStr,
-            st.testMode, st.beforeTestStr, st.afterTestStr, st.directPurityStr, st.testingFeeStr, st.amountPaidStr, st.silverRatePerGram
+        val (errors, result) = Calculations.validateAndComputeSikaa(
+            customerName = st.customerName,
+            ornamentType = st.effectiveOrnamentType,
+            pieces = st.pieces,
+            grossWeightStr = st.grossWeightStr,
+            sampleTakenStr = st.testWeightStr,
+            keptByLabStr = st.keptByLabStr,
+            sikaaStr = st.sikaaStr,
+            testWeightStr = st.testWeightStr,
+            chemicalReadingStr = st.chemicalReadingStr,
+            testingFeeStr = st.testingFeeStr,
+            amountPaidStr = st.amountPaidStr,
+            silverRatePerGram = st.silverRatePerGram
         )
         _state.value = st.copy(errors = errors, liveResult = result)
     }
@@ -257,9 +410,22 @@ class NewTestViewModel(
         val st = _state.value
         val nameKey = st.customerName.trim().lowercase()
         val orn = st.effectiveOrnamentType.trim().lowercase()
-        if (nameKey.length < 2 || orn.isEmpty()) { _referenceHint.value = null; return }
+        if (nameKey.length < 2 || orn.isEmpty()) {
+            _referenceHint.value = null
+            return
+        }
         _referenceHint.value = Calculations.buildReferenceHint(
-            allSamplesCache.filter { it.customer.name.trim().lowercase() == nameKey && it.sample.ornamentType.trim().lowercase() == orn && it.id != st.editingSampleId }
+            allSamplesCache.filter {
+                it.customer.name.trim().lowercase() == nameKey &&
+                    it.sample.ornamentType.trim().lowercase() == orn &&
+                    it.id != st.editingSampleId
+            }
         )
     }
+
+    private fun formatSikaaInput(v: Double): String =
+        if (v % 1.0 == 0.0) v.toInt().toString() else String.format("%.2f", v)
+
+    private fun formatMoneyInput(v: Double): String =
+        if (v % 1.0 == 0.0) v.toInt().toString() else String.format("%.2f", v)
 }

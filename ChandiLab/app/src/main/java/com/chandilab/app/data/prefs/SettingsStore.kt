@@ -26,6 +26,9 @@ class SettingsStore(private val context: Context) {
         val PHONE = stringPreferencesKey("phone")
         val ADDRESS = stringPreferencesKey("address")
         val LOGO_PATH = stringPreferencesKey("logo_path")
+        val DEFAULT_SIKAA = doublePreferencesKey("default_sikaa")
+        val DEFAULT_KEPT_TEST_ONLY_G = doublePreferencesKey("default_kept_test_only_g")
+        val DEFAULT_KEPT_WITH_CERT_G = doublePreferencesKey("default_kept_with_cert_g")
         val DEFAULT_FEE = doublePreferencesKey("default_fee")
         val DEFAULT_SAMPLE_G = doublePreferencesKey("default_sample_g")
         val SILVER_RATE = doublePreferencesKey("silver_rate")
@@ -46,7 +49,10 @@ class SettingsStore(private val context: Context) {
             phone = prefs[Keys.PHONE] ?: "",
             address = prefs[Keys.ADDRESS] ?: "",
             logoPath = prefs[Keys.LOGO_PATH] ?: "",
-            defaultTestingFee = prefs[Keys.DEFAULT_FEE] ?: 100.0,
+            defaultSikaa = prefs[Keys.DEFAULT_SIKAA] ?: 100.0,
+            defaultKeptTestOnlyG = prefs[Keys.DEFAULT_KEPT_TEST_ONLY_G] ?: 2.5,
+            defaultKeptWithCertG = prefs[Keys.DEFAULT_KEPT_WITH_CERT_G] ?: 4.5,
+            defaultTestingFee = prefs[Keys.DEFAULT_FEE] ?: 0.0,
             defaultSampleWeightG = prefs[Keys.DEFAULT_SAMPLE_G] ?: 1.0,
             silverRatePerGram = prefs[Keys.SILVER_RATE] ?: 98.50,
             silverRateUpdatedAt = prefs[Keys.SILVER_RATE_UPDATED] ?: System.currentTimeMillis(),
@@ -73,10 +79,19 @@ class SettingsStore(private val context: Context) {
 
     suspend fun updateLogoPath(path: String) { context.dataStore.edit { it[Keys.LOGO_PATH] = path } }
 
-    suspend fun updateDefaults(fee: Double, sampleWeightG: Double) {
+    suspend fun updateLabDefaults(
+        sikaa: Double,
+        keptTestOnlyG: Double,
+        keptWithCertG: Double,
+        fee: Double,
+        sampleWeightG: Double
+    ) {
         context.dataStore.edit {
-            it[Keys.DEFAULT_FEE] = fee
-            it[Keys.DEFAULT_SAMPLE_G] = sampleWeightG
+            it[Keys.DEFAULT_SIKAA] = sikaa.coerceAtLeast(0.01)
+            it[Keys.DEFAULT_KEPT_TEST_ONLY_G] = keptTestOnlyG.coerceAtLeast(0.0)
+            it[Keys.DEFAULT_KEPT_WITH_CERT_G] = keptWithCertG.coerceAtLeast(0.0)
+            it[Keys.DEFAULT_FEE] = fee.coerceAtLeast(0.0)
+            it[Keys.DEFAULT_SAMPLE_G] = sampleWeightG.coerceAtLeast(0.01)
         }
     }
 
@@ -120,6 +135,9 @@ class SettingsStore(private val context: Context) {
             it[Keys.PHONE] = settings.phone
             it[Keys.ADDRESS] = settings.address
             it[Keys.LOGO_PATH] = settings.logoPath
+            it[Keys.DEFAULT_SIKAA] = settings.defaultSikaa
+            it[Keys.DEFAULT_KEPT_TEST_ONLY_G] = settings.defaultKeptTestOnlyG
+            it[Keys.DEFAULT_KEPT_WITH_CERT_G] = settings.defaultKeptWithCertG
             it[Keys.DEFAULT_FEE] = settings.defaultTestingFee
             it[Keys.DEFAULT_SAMPLE_G] = settings.defaultSampleWeightG
             it[Keys.SILVER_RATE] = settings.silverRatePerGram
