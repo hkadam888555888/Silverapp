@@ -1,0 +1,3 @@
+-keepattributes *Annotation*
+-keep class androidx.room.** { *; }
+-keep class com.chandilab.app.data.db.** { *; }

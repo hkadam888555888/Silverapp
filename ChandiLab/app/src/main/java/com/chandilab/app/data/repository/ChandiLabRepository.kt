@@ -1,0 +1,216 @@
+package com.chandilab.app.data.repository
+
+import androidx.room.withTransaction
+import com.chandilab.app.data.db.ChandiLabDatabase
+import com.chandilab.app.data.db.CustomerEntity
+import com.chandilab.app.data.db.DaybookEntity
+import com.chandilab.app.data.db.ExpenseEntity
+import com.chandilab.app.data.db.SampleEntity
+import com.chandilab.app.data.db.SampleImageEntity
+import com.chandilab.app.data.db.SavedViewEntity
+import com.chandilab.app.data.db.SeedDataGenerator
+import com.chandilab.app.data.prefs.SettingsStore
+import com.chandilab.app.domain.AppSettings
+import com.chandilab.app.domain.SampleItem
+import com.chandilab.app.util.ImageStorageManager
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import java.util.Calendar
+
+class ChandiLabRepository(
+    private val db: ChandiLabDatabase,
+    private val settingsStore: SettingsStore,
+    private val imageStorage: ImageStorageManager
+) {
+    private val customerDao = db.customerDao()
+    private val sampleDao = db.sampleDao()
+    private val imageDao = db.sampleImageDao()
+    private val expenseDao = db.expenseDao()
+    private val daybookDao = db.daybookDao()
+    private val savedViewDao = db.savedViewDao()
+
+    val settingsFlow: Flow<AppSettings> = settingsStore.settingsFlow
+    val customersFlow: Flow<List<CustomerEntity>> = customerDao.observeAll()
+    val expensesFlow: Flow<List<ExpenseEntity>> = expenseDao.observeAll()
+    val daybooksFlow: Flow<List<DaybookEntity>> = daybookDao.observeAll()
+    val savedViewsFlow: Flow<List<SavedViewEntity>> = savedViewDao.observeAll()
+
+    val sampleItemsFlow: Flow<List<SampleItem>> = combine(
+        sampleDao.observeAll(),
+        customerDao.observeAll(),
+        imageDao.observeAll(),
+        settingsStore.settingsFlow
+    ) { samples, customers, images, settings ->
+        val customerMap = customers.associateBy { it.id }
+        val imagesBySample = images.groupBy { it.sampleId }
+        samples.mapNotNull { s ->
+            val c = customerMap[s.customerId] ?: return@mapNotNull null
+            SampleItem(s, c, imagesBySample[s.id].orEmpty(), settings.silverRatePerGram)
+        }
+    }
+
+    suspend fun ensureSeedDataIfFirstLaunch() {
+        val settings = settingsStore.getSnapshot()
+        if (settings.seedInitialized) return
+        if (customerDao.getAll().isNotEmpty() || sampleDao.getAll().isNotEmpty()) {
+            settingsStore.markSeedInitialized()
+            return
+        }
+        val (customers, samples, expAndDb) = SeedDataGenerator.generate()
+        db.withTransaction {
+            customerDao.insertAll(customers)
+            sampleDao.insertAll(samples)
+            expenseDao.insertAll(expAndDb.first)
+            daybookDao.insertAll(expAndDb.second)
+        }
+        settingsStore.markSeedInitialized()
+    }
+
+    suspend fun generateNextReportNo(nowMillis: Long = System.currentTimeMillis()): String {
+        val year = Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.YEAR)
+        val prefix = "CL-$year-"
+        val maxNum = sampleDao.getReportNosWithPrefix(prefix)
+            .mapNotNull { it.removePrefix(prefix).toIntOrNull() }.maxOrNull() ?: 0
+        return "$prefix${(maxNum + 1).toString().padStart(4, '0')}"
+    }
+
+    suspend fun upsertCustomerByName(name: String, phone: String, village: String): Long {
+        val trimmed = name.trim()
+        val existing = customerDao.findByExactName(trimmed)
+        return if (existing != null) {
+            val updated = existing.copy(
+                phone = phone.trim().ifBlank { existing.phone },
+                village = village.trim().ifBlank { existing.village }
+            )
+            if (updated != existing) customerDao.update(updated)
+            existing.id
+        } else {
+            customerDao.insert(CustomerEntity(name = trimmed, phone = phone.trim(), village = village.trim()))
+        }
+    }
+
+    suspend fun saveSampleWithImages(
+        existingSampleId: Long?,
+        existingReportNo: String?,
+        existingCreatedAt: Long?,
+        customerName: String,
+        customerPhone: String,
+        customerVillage: String,
+        sampleBuilder: (customerId: Long, reportNo: String, createdAt: Long) -> SampleEntity,
+        pendingImages: List<PendingImageDraft>
+    ): Long = db.withTransaction {
+        val custId = upsertCustomerByName(customerName, customerPhone, customerVillage)
+        val sampleId: Long
+        if (existingSampleId != null && existingSampleId > 0L) {
+            val reportNo = existingReportNo ?: generateNextReportNo()
+            val createdAt = existingCreatedAt ?: System.currentTimeMillis()
+            sampleDao.update(sampleBuilder(custId, reportNo, createdAt).copy(id = existingSampleId))
+            sampleId = existingSampleId
+            val oldImages = imageDao.getForSample(sampleId)
+            val keepIds = pendingImages.mapNotNull { it.existingId }.toSet()
+            oldImages.filter { it.id !in keepIds }.forEach { imageDao.deleteById(it.id) }
+            pendingImages.forEachIndexed { idx, img ->
+                val isCover = img.isCover || (pendingImages.none { it.isCover } && idx == 0)
+                if (img.existingId != null) {
+                    oldImages.firstOrNull { it.id == img.existingId }?.let {
+                        imageDao.insert(it.copy(caption = img.caption, isCover = isCover))
+                    }
+                } else {
+                    imageDao.insert(SampleImageEntity(sampleId = sampleId, filePath = img.filePath, caption = img.caption, isCover = isCover))
+                }
+            }
+        } else {
+            val now = System.currentTimeMillis()
+            sampleId = sampleDao.insert(sampleBuilder(custId, generateNextReportNo(now), now))
+            pendingImages.forEachIndexed { idx, img ->
+                val isCover = img.isCover || (pendingImages.none { it.isCover } && idx == 0)
+                imageDao.insert(SampleImageEntity(sampleId = sampleId, filePath = img.filePath, caption = img.caption, isCover = isCover))
+            }
+        }
+        sampleId
+    }
+
+    suspend fun addImageToSample(sampleId: Long, filePath: String, caption: String = "") {
+        val current = imageDao.getForSample(sampleId)
+        imageDao.insert(SampleImageEntity(sampleId = sampleId, filePath = filePath, caption = caption, isCover = current.isEmpty()))
+    }
+
+    suspend fun setCoverImage(sampleId: Long, imageId: Long) = db.withTransaction {
+        imageDao.clearCoverForSample(sampleId)
+        imageDao.setCoverImage(imageId)
+    }
+
+    suspend fun updateImageCaption(imageId: Long, caption: String) = imageDao.updateCaption(imageId, caption)
+
+    suspend fun deleteImage(image: SampleImageEntity) = db.withTransaction {
+        imageDao.deleteById(image.id)
+        if (image.isCover) imageDao.getForSample(image.sampleId).firstOrNull()?.let { imageDao.setCoverImage(it.id) }
+    }
+
+    suspend fun markSamplesPaid(ids: List<Long>) {
+        if (ids.isNotEmpty()) sampleDao.markPaidByIds(ids)
+    }
+
+    suspend fun deleteSamplesWithBackup(ids: List<Long>): Pair<List<SampleEntity>, List<SampleImageEntity>> {
+        val backupSamples = mutableListOf<SampleEntity>()
+        val backupImages = mutableListOf<SampleImageEntity>()
+        db.withTransaction {
+            ids.forEach { id ->
+                sampleDao.getById(id)?.let { backupSamples.add(it) }
+                backupImages.addAll(imageDao.getForSample(id))
+            }
+            sampleDao.deleteByIds(ids)
+        }
+        return backupSamples to backupImages
+    }
+
+    suspend fun restoreSamples(samples: List<SampleEntity>, images: List<SampleImageEntity>) = db.withTransaction {
+        sampleDao.insertAll(samples)
+        imageDao.insertAll(images)
+    }
+
+    suspend fun updateCustomer(customer: CustomerEntity) = customerDao.update(customer)
+
+    suspend fun deleteCustomerWithBackup(customer: CustomerEntity): Triple<CustomerEntity, List<SampleEntity>, List<SampleImageEntity>> {
+        val samples = sampleDao.getByCustomerId(customer.id)
+        val images = mutableListOf<SampleImageEntity>()
+        samples.forEach { images.addAll(imageDao.getForSample(it.id)) }
+        customerDao.delete(customer)
+        return Triple(customer, samples, images)
+    }
+
+    suspend fun restoreCustomerBundle(customer: CustomerEntity, samples: List<SampleEntity>, images: List<SampleImageEntity>) =
+        db.withTransaction {
+            customerDao.insert(customer)
+            sampleDao.insertAll(samples)
+            imageDao.insertAll(images)
+        }
+
+    suspend fun upsertExpense(expense: ExpenseEntity): Long =
+        if (expense.id == 0L) expenseDao.insert(expense) else { expenseDao.update(expense); expense.id }
+
+    suspend fun deleteExpense(expense: ExpenseEntity) = expenseDao.delete(expense)
+    suspend fun upsertDaybook(daybook: DaybookEntity) = daybookDao.upsert(daybook)
+    suspend fun saveView(view: SavedViewEntity): Long = savedViewDao.insert(view)
+    suspend fun deleteSavedView(id: Long) = savedViewDao.deleteById(id)
+
+    suspend fun clearAllData() {
+        db.withTransaction {
+            imageDao.deleteAll()
+            sampleDao.deleteAll()
+            customerDao.deleteAll()
+            expenseDao.deleteAll()
+            daybookDao.deleteAll()
+            savedViewDao.deleteAll()
+        }
+        imageStorage.clearAllImages()
+        settingsStore.markSeedInitialized()
+    }
+}
+
+data class PendingImageDraft(
+    val existingId: Long? = null,
+    val filePath: String,
+    val caption: String = "",
+    val isCover: Boolean = false
+)

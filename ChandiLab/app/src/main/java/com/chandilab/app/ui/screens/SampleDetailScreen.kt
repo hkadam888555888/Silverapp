@@ -1,0 +1,285 @@
+package com.chandilab.app.ui.screens
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.chandilab.app.data.db.SampleImageEntity
+import com.chandilab.app.domain.Formatters
+import com.chandilab.app.ui.components.AssayCard
+import com.chandilab.app.ui.components.ConfirmDialog
+import com.chandilab.app.ui.components.EmptyStateView
+import com.chandilab.app.ui.components.PaymentBadge
+import com.chandilab.app.ui.theme.LocalAssayPalette
+import com.chandilab.app.ui.theme.purityBgColor
+import com.chandilab.app.ui.theme.purityColor
+import com.chandilab.app.ui.viewmodel.MainViewModel
+import com.chandilab.app.util.ShareHelper
+import kotlinx.coroutines.launch
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SampleDetailScreen(
+    sampleId: Long,
+    viewModel: MainViewModel,
+    onBack: () -> Unit,
+    onEdit: (Long) -> Unit,
+    onDuplicate: (Long) -> Unit,
+    onOpenCustomer: (Long) -> Unit,
+    onOpenImageViewer: (Long, Int) -> Unit
+) {
+    val allSamples by viewModel.allSamples.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val item = allSamples.firstOrNull { it.id == sampleId }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val p = LocalAssayPalette.current
+
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var imageToDelete by remember { mutableStateOf<SampleImageEntity?>(null) }
+    var captionImage by remember { mutableStateOf<SampleImageEntity?>(null) }
+    var captionText by remember { mutableStateOf("") }
+    var tempCameraFile by remember { mutableStateOf<File?>(null) }
+
+    val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) tempCameraFile?.let { viewModel.addCameraPhotoToSample(sampleId, it) } }
+    val pickLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> uris.forEach { viewModel.addPhotoToSample(sampleId, it) } }
+
+    if (item == null) {
+        Scaffold(topBar = { TopAppBar(title = { Text("Sample") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }) }) { pad ->
+            EmptyStateView("Sample not found", "It may have been deleted.", modifier = Modifier.padding(pad))
+        }
+        return
+    }
+    if (showDeleteConfirm) ConfirmDialog("Delete ${item.sample.reportNo}?", "You can undo immediately from the snackbar.", onConfirm = { showDeleteConfirm = false; viewModel.deleteSamples(listOf(item.id)); onBack() }, onDismiss = { showDeleteConfirm = false })
+    imageToDelete?.let { img -> ConfirmDialog("Delete Photo?", "This removes the photo from the report.", onConfirm = { viewModel.deleteImage(img); imageToDelete = null }, onDismiss = { imageToDelete = null }) }
+    captionImage?.let { img ->
+        AlertDialog(
+            onDismissRequest = { captionImage = null }, title = { Text("Edit Caption") },
+            text = { OutlinedTextField(value = captionText, onValueChange = { captionText = it }, label = { Text("Caption") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { viewModel.updateImageCaption(img.id, captionText); captionImage = null }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { captionImage = null }) { Text("Cancel") } }
+        )
+    }
+
+    val pColor = purityColor(item.sample.purityPercent); val pBg = purityBgColor(item.sample.purityPercent)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(item.sample.reportNo) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
+                actions = {
+                    IconButton(onClick = { onEdit(item.id) }) { Icon(Icons.Default.Edit, "Edit") }
+                    IconButton(onClick = { onDuplicate(item.id) }) { Icon(Icons.Default.ContentCopy, "Duplicate") }
+                    IconButton(onClick = { showDeleteConfirm = true }) { Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
+                }
+            )
+        }
+    ) { pad ->
+        LazyColumn(modifier = Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Surface(shape = RoundedCornerShape(16.dp), color = pBg, border = BorderStroke(1.5.dp, pColor.copy(alpha = 0.6f)), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("${item.sample.ornamentType.uppercase()} • ${item.sample.pieces} PCS", style = MaterialTheme.typography.labelMedium, color = pColor, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("${Formatters.purity(item.sample.purityPercent)} SILVER", style = MaterialTheme.typography.headlineLarge, color = pColor)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Fine Silver: ${Formatters.grams(item.sample.fineSilverG)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { scope.launch { ShareHelper.shareFile(context, viewModel.container.pdfGenerator.generateSampleReport(item, settings), "application/pdf", "Share PDF Report") } }) {
+                        Icon(Icons.Default.PictureAsPdf, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Share PDF")
+                    }
+                    OutlinedButton(onClick = { ShareHelper.shareText(context, ShareHelper.buildSampleTextSummary(item, settings), "Share on WhatsApp") }) {
+                        Icon(Icons.Default.Share, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("WhatsApp Text")
+                    }
+                    if (item.amountDue > 0.001) OutlinedButton(onClick = { viewModel.markSamplesPaid(listOf(item.id)) }) {
+                        Icon(Icons.Default.DoneAll, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Mark Paid")
+                    }
+                }
+            }
+            item {
+                AssayCard(onClick = { onOpenCustomer(item.customer.id) }) {
+                    Row(modifier = Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Text(item.customer.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(listOf(item.customer.phone, item.customer.village).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Tap to view customer history" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("View Profile", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            item {
+                AssayCard {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Weight & Test Breakdown", style = MaterialTheme.typography.titleMedium, color = p.silver)
+                        DetailRow("Date", Formatters.dateTime(item.sample.createdAt))
+                        DetailRow("Description", item.sample.description.ifBlank { "—" })
+                        DetailRow("Gross Weight", Formatters.grams(item.sample.grossWeightG))
+                        DetailRow("Sample Taken", Formatters.grams(item.sample.sampleTakenG))
+                        DetailRow("Kept by Lab", Formatters.grams(item.sample.keptByLabG))
+                        DetailRow("Returned to Customer", Formatters.grams(item.returnedToCustomerG))
+                        DetailRow("Test Method", item.testMode.label)
+                        if (item.sample.testMode == "WEIGHT_BASED") {
+                            DetailRow("Before Test", Formatters.grams(item.sample.beforeTestWeightG))
+                            DetailRow("Pure Silver After", Formatters.grams(item.sample.afterTestPureSilverG))
+                        }
+                        DetailRow("Sample Fine Silver", Formatters.grams(item.fineSilverInSampleG))
+                        DetailRow("Retained Silver Value", Formatters.rupees(item.retainedSilverValue, true), p.gold)
+                        DetailRow("Tested By", item.sample.testedBy.ifBlank { "—" })
+                        if (item.sample.notes.isNotBlank()) DetailRow("Notes", item.sample.notes)
+                    }
+                }
+            }
+            item {
+                AssayCard {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Payment", style = MaterialTheme.typography.titleMedium, color = p.silver)
+                            PaymentBadge(item.paymentStatus, item.amountDue)
+                        }
+                        DetailRow("Testing Fee", Formatters.rupees(item.sample.testingFee), p.gold)
+                        DetailRow("Amount Paid", Formatters.rupees(item.sample.amountPaid), p.purityGreen)
+                        DetailRow("Balance Due", Formatters.rupees(item.amountDue), if (item.amountDue > 0) p.purityRed else p.purityGreen)
+                        DetailRow("Payment Mode", item.paymentMode.label)
+                    }
+                }
+            }
+            item {
+                AssayCard {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Photos (${item.images.size})", style = MaterialTheme.typography.titleMedium, color = p.silver)
+                            Row {
+                                IconButton(onClick = { val (uri, f) = viewModel.container.imageStorage.createCameraTempUri(); tempCameraFile = f; camLauncher.launch(uri) }) { Icon(Icons.Default.CameraAlt, "Camera") }
+                                IconButton(onClick = { pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icon(Icons.Default.PhotoLibrary, "Gallery") }
+                            }
+                        }
+                        if (item.images.isEmpty()) Text("No photos attached yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            itemsIndexed(item.images) { idx, img ->
+                                Column(modifier = Modifier.width(116.dp)) {
+                                    Box(modifier = Modifier.size(116.dp)) {
+                                        AsyncImage(model = File(img.filePath), contentDescription = img.caption, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).clickable { onOpenImageViewer(item.id, idx) })
+                                        IconButton(onClick = { viewModel.setCoverImage(item.id, img.id) }, modifier = Modifier.align(Alignment.TopStart).size(28.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), CircleShape)) { Icon(if (img.isCover) Icons.Default.Star else Icons.Outlined.StarBorder, null, tint = p.gold, modifier = Modifier.size(16.dp)) }
+                                        IconButton(onClick = { imageToDelete = img }, modifier = Modifier.align(Alignment.TopEnd).size(28.dp).background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f), CircleShape)) { Icon(Icons.Default.Delete, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                                    }
+                                    Text(img.caption.ifBlank { "Tap to caption" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 4.dp).clickable { captionImage = img; captionText = img.caption })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String, valueColor: Color = MaterialTheme.colorScheme.onSurface) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = valueColor)
+    }
+}
+
+@Composable
+fun FullScreenImageViewer(sampleId: Long, initialIndex: Int, viewModel: MainViewModel, onClose: () -> Unit) {
+    val samples by viewModel.allSamples.collectAsStateWithLifecycle()
+    val images = samples.firstOrNull { it.id == sampleId }?.images.orEmpty()
+    if (images.isEmpty()) { onClose(); return }
+    val pagerState = rememberPagerState(initialPage = initialIndex.coerceIn(0, images.lastIndex)) { images.size }
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+            var scale by remember { mutableFloatStateOf(1f) }
+            var offsetX by remember { mutableFloatStateOf(0f) }
+            var offsetY by remember { mutableFloatStateOf(0f) }
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures(onDoubleTap = { if (scale > 1.2f) { scale = 1f; offsetX = 0f; offsetY = 0f } else scale = 2.5f }) }
+                    .pointerInput(Unit) { detectTransformGestures { _, pan, zoom, _ -> scale = (scale * zoom).coerceIn(1f, 4f); if (scale > 1f) { offsetX += pan.x; offsetY += pan.y } else { offsetX = 0f; offsetY = 0f } } },
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(model = File(images[page].filePath), contentDescription = images[page].caption, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY))
+            }
+        }
+        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)) { Icon(Icons.Default.Close, "Close", tint = Color.White) }
+        val cap = images.getOrNull(pagerState.currentPage)?.caption.orEmpty()
+        Surface(color = Color.Black.copy(alpha = 0.6f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            Text("${pagerState.currentPage + 1}/${images.size}" + if (cap.isNotBlank()) " • $cap" else "", color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
+        }
+    }
+}
