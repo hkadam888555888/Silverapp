@@ -200,6 +200,7 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SettingsSectionTitle(Icons.Default.Store, "Lab Identity (PDF Reports)")
 
+                    // Intentionally fixed print-paper palette so preview matches the exported white PDF sheet
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = Color(0xFFF8FAFC),
@@ -231,7 +232,7 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "PDF HEADER PREVIEW",
+                                    "PDF header preview",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF64748B)
                                 )
@@ -243,7 +244,7 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val sub = listOf(ownerName, phone, address).filter { it.isNotBlank() }.joinToString(" • ")
+                                val sub = listOf(ownerName, phone, address).filter { it.isNotBlank() }.joinToString(" · ")
                                 if (sub.isNotBlank()) {
                                     Text(
                                         sub,

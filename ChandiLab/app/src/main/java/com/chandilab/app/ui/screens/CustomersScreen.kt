@@ -140,7 +140,7 @@ fun CustomersScreen(viewModel: MainViewModel, onCustomerClick: (Long) -> Unit) {
                 placeholder = { Text("Search name, phone, village...") },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = if (query.isNotEmpty()) {
-                    { IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, null) } }
+                    { IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Clear search") } }
                 } else null,
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
@@ -219,11 +219,11 @@ fun CustomersScreen(viewModel: MainViewModel, onCustomerClick: (Long) -> Unit) {
                                 IconButton(
                                     onClick = { dialPhoneNumber(context, cs.customer.phone) },
                                     modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(p.purityGreenBg)
                                 ) {
-                                    Icon(Icons.Default.Call, "Call", tint = p.purityGreen, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Call, "Call ${cs.customer.name}", tint = p.purityGreen, modifier = Modifier.size(20.dp))
                                 }
                             }
                         }
@@ -253,7 +253,7 @@ fun CustomerDetailScreen(
     var showDelete by remember { mutableStateOf(false) }
 
     if (summary == null) {
-        Scaffold(topBar = { TopAppBar(title = { Text("Customer") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }) }) { pad ->
+        Scaffold(topBar = { TopAppBar(title = { Text("Customer") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }) }) { pad ->
             EmptyStateView("Customer not found", "It may have been deleted.", modifier = Modifier.padding(pad))
         }
         return
@@ -299,7 +299,7 @@ fun CustomerDetailScreen(
         topBar = {
             TopAppBar(
                 title = { Text(summary.customer.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     IconButton(onClick = { showEdit = true }) { Icon(Icons.Default.Edit, "Edit") }
                     IconButton(onClick = { showDelete = true }) { Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }

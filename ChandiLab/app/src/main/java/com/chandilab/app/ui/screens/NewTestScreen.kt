@@ -264,10 +264,10 @@ fun NewTestScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column {
                                 Text(
-                                    if (st.certificateRequested) "CERTIFICATE TEST" else "TEST ONLY",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    if (st.certificateRequested) "Certificate test" else "Test only",
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = if (st.certificateRequested) MaterialTheme.colorScheme.primary else p.gold,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     Formatters.purity(r.purityPercent),
@@ -325,7 +325,8 @@ fun NewTestScreen(
                         if (showCustomerSuggestions && matchedCustomers.isNotEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                tonalElevation = 3.dp,
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                tonalElevation = 0.dp,
                                 border = BorderStroke(1.dp, p.cardBorder)
                             ) {
                                 Column {
@@ -429,16 +430,16 @@ fun NewTestScreen(
                             ) {
                                 IconButton(
                                     onClick = { if (st.pieces > 1) viewModel.updateField { s -> s.copy(pieces = s.pieces - 1) } },
-                                    modifier = Modifier.size(34.dp)
-                                ) { Icon(Icons.Default.Remove, "Decrease", modifier = Modifier.size(16.dp)) }
+                                    modifier = Modifier.size(44.dp)
+                                ) { Icon(Icons.Default.Remove, "Decrease", modifier = Modifier.size(18.dp)) }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 4.dp)) {
                                     Text("${st.pieces}", fontWeight = FontWeight.Bold)
                                     Text("pcs", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 IconButton(
                                     onClick = { viewModel.updateField { s -> s.copy(pieces = s.pieces + 1) } },
-                                    modifier = Modifier.size(34.dp)
-                                ) { Icon(Icons.Default.Add, "Increase", modifier = Modifier.size(16.dp)) }
+                                    modifier = Modifier.size(44.dp)
+                                ) { Icon(Icons.Default.Add, "Increase", modifier = Modifier.size(18.dp)) }
                             }
                         }
                         OutlinedTextField(
@@ -855,18 +856,12 @@ fun NewTestScreen(
 
 @Composable
 private fun StepHeader(step: String, title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(step, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        }
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    }
+    Text(
+        "0$step. $title",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface
+    )
 }
 
 private fun filterDecimal(input: String): String {

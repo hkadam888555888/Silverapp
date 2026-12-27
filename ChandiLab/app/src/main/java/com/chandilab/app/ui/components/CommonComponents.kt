@@ -54,8 +54,8 @@ import com.chandilab.app.domain.Formatters
 import com.chandilab.app.domain.GrowthResult
 import com.chandilab.app.domain.PaymentStatus
 import com.chandilab.app.ui.theme.LocalAssayPalette
-import com.chandilab.app.ui.theme.purityBgColor
 import com.chandilab.app.ui.theme.purityColor
+import com.chandilab.app.ui.theme.purityShortLabel
 
 fun dialPhoneNumber(context: Context, rawPhone: String) {
     val clean = rawPhone.filter { it.isDigit() || it == '+' }
@@ -93,22 +93,23 @@ fun CustomerAvatar(name: String, size: Dp = 44.dp, modifier: Modifier = Modifier
 @Composable
 fun PurityBadge(purityPercent: Double, modifier: Modifier = Modifier) {
     val fg = purityColor(purityPercent)
-    val bg = purityBgColor(purityPercent)
+    val band = purityShortLabel(purityPercent)
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bg)
-            .border(1.dp, fg.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(fg))
         Text(
-            Formatters.purity(purityPercent),
+            text = Formatters.purity(purityPercent),
             color = fg,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Text(
+            text = "· $band",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
             maxLines = 1
         )
     }
@@ -151,20 +152,19 @@ fun PurityScaleBar(purityPercent: Double, modifier: Modifier = Modifier) {
 @Composable
 fun PaymentBadge(status: PaymentStatus, amountDue: Double, modifier: Modifier = Modifier) {
     val p = LocalAssayPalette.current
-    val (label, fg, bg) = when (status) {
-        PaymentStatus.PAID -> Triple("Paid", p.purityGreen, p.purityGreenBg)
-        PaymentStatus.PARTIAL -> Triple("Due ${Formatters.rupees(amountDue)}", p.purityAmber, p.purityAmberBg)
-        PaymentStatus.PENDING -> Triple("Due ${Formatters.rupees(amountDue)}", p.purityRed, p.purityRedBg)
+    val (label, fg) = when (status) {
+        PaymentStatus.PAID -> "Paid" to p.purityGreen
+        PaymentStatus.PARTIAL -> "Due ${Formatters.rupees(amountDue)}" to p.purityAmber
+        PaymentStatus.PENDING -> "Due ${Formatters.rupees(amountDue)}" to p.purityRed
     }
-    Box(
+    Text(
+        text = label,
+        color = fg,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(bg)
-            .border(0.8.dp, fg.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 7.dp, vertical = 2.dp)
-    ) {
-        Text(label, color = fg, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-    }
+    )
 }
 
 @Composable
@@ -176,7 +176,7 @@ fun AssayCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, cont
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface,
             border = border,
-            tonalElevation = 1.dp,
+            tonalElevation = 0.dp,
             onClick = onClick
         ) { content() }
     } else {
@@ -185,7 +185,7 @@ fun AssayCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, cont
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface,
             border = border,
-            tonalElevation = 1.dp
+            tonalElevation = 0.dp
         ) { content() }
     }
 }
@@ -243,7 +243,7 @@ fun KpiTile(
 @Composable
 fun SectionHeader(title: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = LocalAssayPalette.current.silver, fontWeight = FontWeight.SemiBold)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
         if (actionLabel != null && onAction != null) {
             TextButton(onClick = onAction) { Text(actionLabel, style = MaterialTheme.typography.labelLarge) }
         }
@@ -288,7 +288,7 @@ fun SingleDatePickerModal(initialMillis: Long, onSelected: (Long) -> Unit, onDis
     val state = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
     DatePickerDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let(onSelected); onDismiss() }) { Text("OK") } },
+        confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let(onSelected); onDismiss() }) { Text("Select date") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     ) { DatePicker(state = state) }
 }

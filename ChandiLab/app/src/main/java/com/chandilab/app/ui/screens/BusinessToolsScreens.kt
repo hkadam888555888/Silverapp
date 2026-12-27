@@ -25,7 +25,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.Delete
@@ -177,7 +176,7 @@ fun AnalyticsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.TrendingUp, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 Text(insight, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             }
                         }
@@ -579,8 +578,8 @@ fun ExpensesScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                                 Text(Formatters.date(exp.dateMillis) + if (exp.note.isNotBlank()) " • ${exp.note}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(Formatters.rupees(exp.amount), style = MaterialTheme.typography.titleMedium, color = p.purityRed, fontWeight = FontWeight.Bold)
-                            IconButton(onClick = { editing = exp; showDialog = true }) { Icon(Icons.Default.Edit, null) }
-                            IconButton(onClick = { deleting = exp }) { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) }
+                            IconButton(onClick = { editing = exp; showDialog = true }) { Icon(Icons.Default.Edit, "Edit expense") }
+                            IconButton(onClick = { deleting = exp }) { Icon(Icons.Default.Delete, "Delete expense", tint = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }

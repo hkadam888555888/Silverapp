@@ -145,7 +145,7 @@ fun SampleDetailScreen(
     }
 
     if (item == null) {
-        Scaffold(topBar = { TopAppBar(title = { Text("Sample") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }) }) { pad ->
+        Scaffold(topBar = { TopAppBar(title = { Text("Sample") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }) }) { pad ->
             EmptyStateView("Sample not found", "It may have been deleted.", modifier = Modifier.padding(pad))
         }
         return
@@ -183,7 +183,7 @@ fun SampleDetailScreen(
         topBar = {
             TopAppBar(
                 title = { Text(item.sample.reportNo) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     IconButton(onClick = { onEdit(item.id) }) { Icon(Icons.Default.Edit, "Edit") }
                     IconButton(onClick = { onDuplicate(item.id) }) { Icon(Icons.Default.ContentCopy, "Duplicate") }
@@ -209,31 +209,14 @@ fun SampleDetailScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                "${item.sample.ornamentType.uppercase()} • ${item.sample.pieces} PCS",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = pColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = pColor.copy(alpha = 0.16f)
-                            ) {
-                                Text(
-                                    purityShortLabel(item.sample.purityPercent),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = pColor,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
                         Text(
-                            "${Formatters.purity(item.sample.purityPercent)} SILVER",
+                            "${item.sample.ornamentType} · ${item.sample.pieces} pcs · ${purityShortLabel(item.sample.purityPercent)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = pColor,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "${Formatters.purity(item.sample.purityPercent)} touch",
                             style = MaterialTheme.typography.headlineLarge,
                             color = pColor
                         )
@@ -365,7 +348,7 @@ fun SampleDetailScreen(
                         ) {
                             Icon(Icons.Default.CameraAlt, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Capture Certificate → Send on WhatsApp")
+                            Text("Take & send certificate")
                         }
                         if (item.certificateImages.isNotEmpty()) {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

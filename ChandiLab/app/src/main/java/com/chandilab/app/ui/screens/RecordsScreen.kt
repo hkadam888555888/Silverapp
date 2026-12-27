@@ -287,7 +287,7 @@ fun RecordsScreen(viewModel: MainViewModel, onSampleClick: (Long) -> Unit) {
                     placeholder = { Text("Search name, phone, village, report #...") },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = if (filter.query.isNotEmpty()) {
-                        { IconButton(onClick = { viewModel.updateFilter { it.copy(query = "") } }) { Icon(Icons.Default.Close, null) } }
+                        { IconButton(onClick = { viewModel.updateFilter { it.copy(query = "") } }) { Icon(Icons.Default.Close, "Clear search") } }
                     } else null,
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),

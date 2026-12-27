@@ -1,0 +1,223 @@
+{
+  "meta": {
+    "project": "ChandiLab",
+    "platform": "Android (Kotlin + Jetpack Compose + Material 3)",
+    "sourceFile": "ChandiLab/app/src/main/java/com/chandilab/app/ui/theme/Theme.kt",
+    "version": "1.0.0"
+  },
+  "colorSchemes": {
+    "dark": {
+      "primary": "#60A5FA",
+      "onPrimary": "#0B1220",
+      "primaryContainer": "#1A2F66",
+      "onPrimaryContainer": "#DCE6FF",
+      "secondary": "#C5D0DE",
+      "onSecondary": "#0F141A",
+      "secondaryContainer": "#222B38",
+      "onSecondaryContainer": "#E8EEF5",
+      "tertiary": "#E8B949",
+      "onTertiary": "#1D1500",
+      "background": "#0B0F14",
+      "onBackground": "#F1F5F9",
+      "surface": "#131922",
+      "onSurface": "#F1F5F9",
+      "surfaceVariant": "#1B232E",
+      "onSurfaceVariant": "#9BA7B8",
+      "outline": "#5D6E84",
+      "error": "#F26666",
+      "onError": "#2A0808",
+      "assayPalette": {
+        "gold": "#E8B949",
+        "goldBg": "#28200F",
+        "silver": "#C5D0DE",
+        "heroStart": "#19306A",
+        "heroEnd": "#111827",
+        "heroBorder": "#2B468A",
+        "surfaceElevated": "#1B232E",
+        "purityGreen": "#34D399",
+        "purityGreenBg": "#0E261C",
+        "purityAmber": "#F5A623",
+        "purityAmberBg": "#2B1F0A",
+        "purityRed": "#F26666",
+        "purityRedBg": "#2E1416",
+        "cardBorder": "#25303E",
+        "dividerSubtle": "#1F2835",
+        "chartColors": [
+          "#60A5FA",
+          "#10B981",
+          "#E8B949",
+          "#F97316",
+          "#8B5CF6",
+          "#06B6D4",
+          "#EC4899",
+          "#94A3B8"
+        ],
+        "avatarColors": [
+          "#3B82F6",
+          "#14B8A6",
+          "#D97706",
+          "#8B5CF6",
+          "#EC4899",
+          "#0EA5E9"
+        ],
+        "heroInk": "#E2E8F0",
+        "heroMuted": "#B8CCF7",
+        "heroGold": "#E8B949",
+        "heroPositive": "#4ADE80",
+        "heroNegative": "#F87171"
+      }
+    },
+    "light": {
+      "primary": "#1D4ED8",
+      "onPrimary": "#FFFFFF",
+      "primaryContainer": "#DBEAFE",
+      "onPrimaryContainer": "#0F2B72",
+      "secondary": "#475569",
+      "onSecondary": "#FFFFFF",
+      "secondaryContainer": "#E7ECF3",
+      "onSecondaryContainer": "#1E293B",
+      "tertiary": "#8F5B02",
+      "onTertiary": "#FFFFFF",
+      "background": "#F4F6F9",
+      "onBackground": "#0F172A",
+      "surface": "#FFFFFF",
+      "onSurface": "#0F172A",
+      "surfaceVariant": "#EBEEF3",
+      "onSurfaceVariant": "#4B5563",
+      "outline": "#738297",
+      "error": "#B91C1C",
+      "onError": "#FFFFFF",
+      "assayPalette": {
+        "gold": "#8F5B02",
+        "goldBg": "#FCF4E3",
+        "silver": "#475569",
+        "heroStart": "#1A3882",
+        "heroEnd": "#10224D",
+        "heroBorder": "#2A4FA8",
+        "surfaceElevated": "#FFFFFF",
+        "purityGreen": "#146C34",
+        "purityGreenBg": "#E8F5ED",
+        "purityAmber": "#B45309",
+        "purityAmberBg": "#FEF4DC",
+        "purityRed": "#B91C1C",
+        "purityRedBg": "#FEE8E8",
+        "cardBorder": "#DCE3EC",
+        "dividerSubtle": "#EAEFF5",
+        "chartColors": [
+          "#1D4ED8",
+          "#059669",
+          "#8F5B02",
+          "#EA580C",
+          "#7C3AED",
+          "#0891B2",
+          "#DB2777",
+          "#475569"
+        ],
+        "avatarColors": [
+          "#1D4ED8",
+          "#0F766E",
+          "#B45309",
+          "#6D28D9",
+          "#9D174D",
+          "#0369A1"
+        ],
+        "heroInk": "#E2E8F0",
+        "heroMuted": "#C4D7FF",
+        "heroGold": "#E8B949",
+        "heroPositive": "#4ADE80",
+        "heroNegative": "#FCA5A5"
+      }
+    }
+  },
+  "typography": {
+    "family": "Android System Sans-Serif (no bundled .ttf/.otf)",
+    "numericFeature": "tnum",
+    "scale": {
+      "headlineLarge": {
+        "sizeSp": 30,
+        "lineHeightSp": 36,
+        "weight": 700,
+        "letterSpacingSp": -0.5,
+        "tnum": true
+      },
+      "headlineMedium": {
+        "sizeSp": 22,
+        "lineHeightSp": 28,
+        "weight": 700,
+        "letterSpacingSp": -0.25,
+        "tnum": true
+      },
+      "titleLarge": {
+        "sizeSp": 18,
+        "lineHeightSp": 24,
+        "weight": 600,
+        "letterSpacingSp": -0.1,
+        "tnum": true
+      },
+      "titleMedium": {
+        "sizeSp": 15,
+        "lineHeightSp": 21,
+        "weight": 600,
+        "letterSpacingSp": 0.05,
+        "tnum": true
+      },
+      "bodyLarge": {
+        "sizeSp": 15,
+        "lineHeightSp": 22,
+        "weight": 400,
+        "letterSpacingSp": 0.1,
+        "tnum": false
+      },
+      "bodyMedium": {
+        "sizeSp": 13.5,
+        "lineHeightSp": 19,
+        "weight": 400,
+        "letterSpacingSp": 0.1,
+        "tnum": false
+      },
+      "labelLarge": {
+        "sizeSp": 13,
+        "lineHeightSp": 18,
+        "weight": 600,
+        "letterSpacingSp": 0.1,
+        "tnum": true
+      },
+      "labelMedium": {
+        "sizeSp": 12,
+        "lineHeightSp": 16,
+        "weight": 500,
+        "letterSpacingSp": 0.15,
+        "tnum": true
+      },
+      "labelSmall": {
+        "sizeSp": 11,
+        "lineHeightSp": 15,
+        "weight": 500,
+        "letterSpacingSp": 0.15,
+        "tnum": true
+      }
+    }
+  },
+  "spacingDp": [
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32
+  ],
+  "radiiDp": {
+    "card": 16,
+    "hero": 18,
+    "input": 12,
+    "iconTile": 11,
+    "small": 8,
+    "minTouchTarget": 44
+  },
+  "elevation": {
+    "assayCardTonalDp": 0,
+    "assayCardBorderDp": 1,
+    "rule": "Single-boundary only: never combine tonalElevation > 0 with BorderStroke"
+  }
+}

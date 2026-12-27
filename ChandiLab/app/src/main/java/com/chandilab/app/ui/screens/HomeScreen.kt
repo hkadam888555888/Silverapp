@@ -23,12 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -132,7 +130,7 @@ fun HomeScreen(
                         Text(
                             text = "Ag",
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color(0xFFE8B949),
+                            color = p.heroGold,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -151,20 +149,13 @@ fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = p.goldBg,
-                        border = BorderStroke(1.dp, p.gold.copy(alpha = 0.35f))
-                    ) {
-                        Text(
-                            "₹${String.format("%.2f", settings.silverRatePerGram)}/g",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = p.gold,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "₹${String.format("%.2f", settings.silverRatePerGram)}/g",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = p.gold,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Text(
                         Formatters.date(System.currentTimeMillis()),
                         style = MaterialTheme.typography.labelSmall,
@@ -212,27 +203,16 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF4ADE80))
-                                )
-                                Text(
-                                    "${selectedQuickPeriod.label.uppercase()} SUMMARY",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFB8D0FF),
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Text(
+                                "${selectedQuickPeriod.label} summary",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = p.heroMuted,
+                                fontWeight = FontWeight.SemiBold
+                            )
                             Text(
                                 "Avg ${Formatters.purity(stats.weightedAvgPurity)}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFFE8B949),
+                                color = p.heroGold,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -247,7 +227,7 @@ fun HomeScreen(
                             HeroMetric(
                                 label = "Retained Silver",
                                 value = Formatters.rupees(stats.retainedSilverValue),
-                                valueColor = Color(0xFFE8B949),
+                                valueColor = p.heroGold,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -255,13 +235,13 @@ fun HomeScreen(
                             HeroMetric(
                                 label = "Fine Silver",
                                 value = if (stats.fineSilverG >= 1000.0) Formatters.kg(stats.fineSilverG) else Formatters.grams(stats.fineSilverG),
-                                valueColor = Color(0xFFE2E8F0),
+                                valueColor = p.heroInk,
                                 modifier = Modifier.weight(1f)
                             )
                             HeroMetric(
                                 label = "Net Profit",
                                 value = Formatters.rupees(stats.netProfit),
-                                valueColor = if (stats.netProfit >= 0) Color(0xFF4ADE80) else Color(0xFFF87171),
+                                valueColor = if (stats.netProfit >= 0) p.heroPositive else p.heroNegative,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -274,12 +254,12 @@ fun HomeScreen(
                                 Text(
                                     "Lab Kept Silver: ${Formatters.grams(stats.retainedSilverG)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFCBD5E1)
+                                    color = p.heroMuted
                                 )
                                 Text(
                                     "Total Revenue ${Formatters.rupees(stats.totalRevenue)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFE2E8F0),
+                                    color = p.heroInk,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -295,7 +275,7 @@ fun HomeScreen(
                                         .fillMaxWidth(animatedRetained.coerceAtLeast(if (retainedShare > 0f) 0.04f else 0f))
                                         .fillMaxHeight()
                                         .clip(RoundedCornerShape(3.dp))
-                                        .background(Color(0xFFE8B949))
+                                        .background(p.heroGold)
                                 )
                             }
                         }
@@ -337,7 +317,7 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                "${dueGroups.size} customer(s) awaiting payment • Tap to collect",
+                                "${dueGroups.size} customer(s) awaiting payment · Tap to collect",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -360,7 +340,7 @@ fun HomeScreen(
                             Text("14-Day Activity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             val total14 = sparkline.sum()
                             Text(
-                                "Avg ${String.format("%.1f", total14 / 14.0)}/day • Tap for Analytics",
+                                "Avg ${String.format("%.1f", total14 / 14.0)}/day · Tap for Analytics",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -393,7 +373,7 @@ fun HomeScreen(
 @Composable
 private fun HeroMetric(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFFA8B9D0))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = LocalAssayPalette.current.heroMuted)
         Spacer(Modifier.height(2.dp))
         Text(
             value,
@@ -424,7 +404,7 @@ fun SampleListRow(
         shape = RoundedCornerShape(14.dp),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else p.cardBorder),
-        tonalElevation = 1.dp
+        tonalElevation = 0.dp
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val cover = item.coverImage?.filePath
@@ -461,7 +441,7 @@ fun SampleListRow(
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "${item.sample.ornamentType} • ${Formatters.grams(item.sample.fineSilverG)} fine • ${item.sample.reportNo}",
+                    "${item.sample.ornamentType} · ${Formatters.grams(item.sample.fineSilverG)} fine · ${item.sample.reportNo}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -475,26 +455,20 @@ fun SampleListRow(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            "Kept ${String.format("%.1f", item.sample.keptByLabG)}g • ${Formatters.rupees(item.retainedSilverValue)}",
+                            "Kept ${String.format("%.1f", item.sample.keptByLabG)}g · ${Formatters.rupees(item.retainedSilverValue)}",
                             style = MaterialTheme.typography.labelLarge,
                             color = p.gold,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                         if (item.sample.certificateRequested) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Icon(Icons.Default.Verified, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(11.dp))
-                                    Text("Cert", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                }
-                            }
+                            Text(
+                                "· Certificate",
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         } else if (item.amountDue > 0.0) {
+                            Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                             PaymentBadge(item.paymentStatus, item.amountDue)
                         }
                     }

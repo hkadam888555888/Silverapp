@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -183,26 +182,19 @@ fun MenuScreen(
             }
         }
 
-        // Clean Offline Badge
+        // Quiet Offline Caption
         item {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = p.purityGreenBg.copy(alpha = 0.6f),
-                border = BorderStroke(1.dp, p.purityGreen.copy(alpha = 0.25f)),
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Default.VerifiedUser, null, tint = p.purityGreen, modifier = Modifier.size(18.dp))
-                    Text(
-                        "100% Offline • All shop records & certificates stay safely on this phone.",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = p.purityGreen
-                    )
-                }
+                Icon(Icons.Default.VerifiedUser, null, tint = p.purityGreen, modifier = Modifier.size(16.dp))
+                Text(
+                    "100% offline · All shop records and certificates stay privately on this phone.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -211,10 +203,10 @@ fun MenuScreen(
 @Composable
 private fun GroupTitle(text: String) {
     Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
+        text,
+        style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(start = 4.dp)
     )
 }
@@ -254,7 +246,7 @@ private fun MenuRow(
             Surface(shape = RoundedCornerShape(10.dp), color = badgeColor) {
                 Text(
                     badgeText,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onError,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
