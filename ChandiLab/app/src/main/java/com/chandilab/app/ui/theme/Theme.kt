@@ -15,7 +15,12 @@ import androidx.compose.ui.unit.sp
 data class AssayPalette(
     val isDark: Boolean,
     val gold: Color,
+    val goldBg: Color,
     val silver: Color,
+    val heroStart: Color,
+    val heroEnd: Color,
+    val heroBorder: Color,
+    val surfaceElevated: Color,
     val purityGreen: Color,
     val purityGreenBg: Color,
     val purityAmber: Color,
@@ -23,39 +28,77 @@ data class AssayPalette(
     val purityRed: Color,
     val purityRedBg: Color,
     val cardBorder: Color,
-    val chartColors: List<Color>
+    val dividerSubtle: Color,
+    val chartColors: List<Color>,
+    val avatarColors: List<Color>
 )
 
 private val DarkAssayPalette = AssayPalette(
-    isDark = true, gold = Color(0xFFE5B342), silver = Color(0xFFC7D0DB),
-    purityGreen = Color(0xFF22C55E), purityGreenBg = Color(0xFF102A1E),
-    purityAmber = Color(0xFFF59E0B), purityAmberBg = Color(0xFF2D220D),
-    purityRed = Color(0xFFEF4444), purityRedBg = Color(0xFF311417),
-    cardBorder = Color(0xFF2E3846),
-    chartColors = listOf(Color(0xFF3B82F6), Color(0xFF10B981), Color(0xFFE5B342), Color(0xFFF97316), Color(0xFF8B5CF6), Color(0xFF06B6D4), Color(0xFFEC4899), Color(0xFF94A3B8))
+    isDark = true,
+    gold = Color(0xFFE8B949),
+    goldBg = Color(0xFF2B2210),
+    silver = Color(0xFFC9D4E2),
+    heroStart = Color(0xFF1D3574),
+    heroEnd = Color(0xFF121826),
+    heroBorder = Color(0xFF33529E),
+    surfaceElevated = Color(0xFF1F2733),
+    purityGreen = Color(0xFF2BD16B),
+    purityGreenBg = Color(0xFF0E291A),
+    purityAmber = Color(0xFFF6A81B),
+    purityAmberBg = Color(0xFF2E2109),
+    purityRed = Color(0xFFF25555),
+    purityRedBg = Color(0xFF321316),
+    cardBorder = Color(0xFF2B3544),
+    dividerSubtle = Color(0xFF232C39),
+    chartColors = listOf(
+        Color(0xFF4285F4), Color(0xFF10B981), Color(0xFFE8B949), Color(0xFFF97316),
+        Color(0xFF8B5CF6), Color(0xFF06B6D4), Color(0xFFEC4899), Color(0xFF94A3B8)
+    ),
+    avatarColors = listOf(
+        Color(0xFF2563EB), Color(0xFF0D9488), Color(0xFFB45309),
+        Color(0xFF7C3AED), Color(0xFFBE185D), Color(0xFF0369A1)
+    )
 )
 
 private val LightAssayPalette = AssayPalette(
-    isDark = false, gold = Color(0xFFB47B09), silver = Color(0xFF526071),
-    purityGreen = Color(0xFF15803D), purityGreenBg = Color(0xFFE6F6EC),
-    purityAmber = Color(0xFFB45309), purityAmberBg = Color(0xFFFEF3C7),
-    purityRed = Color(0xFFB91C1C), purityRedBg = Color(0xFFFEE2E2),
-    cardBorder = Color(0xFFD3DCE6),
-    chartColors = listOf(Color(0xFF1D4ED8), Color(0xFF059669), Color(0xFFB47B09), Color(0xFFEA580C), Color(0xFF7C3AED), Color(0xFF0891B2), Color(0xFFDB2777), Color(0xFF475569))
+    isDark = false,
+    gold = Color(0xFFA97106),
+    goldBg = Color(0xFFFEF6E4),
+    silver = Color(0xFF4B596A),
+    heroStart = Color(0xFF1A3A8A),
+    heroEnd = Color(0xFF0F2047),
+    heroBorder = Color(0xFF2D55B8),
+    surfaceElevated = Color(0xFFFFFFFF),
+    purityGreen = Color(0xFF15803D),
+    purityGreenBg = Color(0xFFE5F6EC),
+    purityAmber = Color(0xFFB45309),
+    purityAmberBg = Color(0xFFFEF3C7),
+    purityRed = Color(0xFFB91C1C),
+    purityRedBg = Color(0xFFFEE2E2),
+    cardBorder = Color(0xFFD6DFE9),
+    dividerSubtle = Color(0xFFE7ECF2),
+    chartColors = listOf(
+        Color(0xFF1D4ED8), Color(0xFF059669), Color(0xFFA97106), Color(0xFFEA580C),
+        Color(0xFF7C3AED), Color(0xFF0891B2), Color(0xFFDB2777), Color(0xFF475569)
+    ),
+    avatarColors = listOf(
+        Color(0xFF1D4ED8), Color(0xFF0F766E), Color(0xFFB45309),
+        Color(0xFF6D28D9), Color(0xFF9D174D), Color(0xFF0369A1)
+    )
 )
 
 val LocalAssayPalette = staticCompositionLocalOf { DarkAssayPalette }
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF3B6EF5), onPrimary = Color.White,
-    primaryContainer = Color(0xFF1C3473), onPrimaryContainer = Color(0xFFDCE5FF),
-    secondary = Color(0xFFC7D0DB), onSecondary = Color(0xFF111419),
-    secondaryContainer = Color(0xFF28313D), onSecondaryContainer = Color(0xFFE6ECF3),
-    tertiary = Color(0xFFE5B342), onTertiary = Color(0xFF1D1500),
-    background = Color(0xFF111419), onBackground = Color(0xFFF1F5F9),
-    surface = Color(0xFF181D24), onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = Color(0xFF222933), onSurfaceVariant = Color(0xFFA6B2C1),
-    outline = Color(0xFF374352), error = Color(0xFFEF4444), onError = Color.White
+    primary = Color(0xFF3E74F7), onPrimary = Color.White,
+    primaryContainer = Color(0xFF1B3370), onPrimaryContainer = Color(0xFFDCE6FF),
+    secondary = Color(0xFFC9D4E2), onSecondary = Color(0xFF10141B),
+    secondaryContainer = Color(0xFF26303E), onSecondaryContainer = Color(0xFFE8EEF5),
+    tertiary = Color(0xFFE8B949), onTertiary = Color(0xFF1D1500),
+    background = Color(0xFF0E1218), onBackground = Color(0xFFF3F6FA),
+    surface = Color(0xFF161C24), onSurface = Color(0xFFF3F6FA),
+    surfaceVariant = Color(0xFF1F2732), onSurfaceVariant = Color(0xFF9EAABA),
+    outline = Color(0xFF344050), error = Color(0xFFF25555), onError = Color.White
 )
 
 private val LightColors = lightColorScheme(
@@ -63,23 +106,23 @@ private val LightColors = lightColorScheme(
     primaryContainer = Color(0xFFDBEAFE), onPrimaryContainer = Color(0xFF0F2B72),
     secondary = Color(0xFF475569), onSecondary = Color.White,
     secondaryContainer = Color(0xFFE2E8F0), onSecondaryContainer = Color(0xFF1E293B),
-    tertiary = Color(0xFFB47B09), onTertiary = Color.White,
-    background = Color(0xFFF3F6FA), onBackground = Color(0xFF111827),
-    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF111827),
-    surfaceVariant = Color(0xFFE9EEF5), onSurfaceVariant = Color(0xFF4B5563),
+    tertiary = Color(0xFFA97106), onTertiary = Color.White,
+    background = Color(0xFFF1F5F9), onBackground = Color(0xFF0F172A),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFE6ECF3), onSurfaceVariant = Color(0xFF475569),
     outline = Color(0xFFCBD5E1), error = Color(0xFFB91C1C), onError = Color.White
 )
 
 private val AppTypography = Typography(
-    headlineLarge = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-    headlineMedium = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold),
-    titleLarge = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+    headlineLarge = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, fontFeatureSettings = "tnum"),
+    headlineMedium = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, fontFeatureSettings = "tnum"),
+    titleLarge = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+    titleMedium = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
     bodyLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Normal),
-    bodyMedium = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Normal),
-    labelLarge = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-    labelMedium = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+    bodyMedium = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Normal, lineHeight = 19.sp),
+    labelLarge = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+    labelMedium = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
+    labelSmall = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
 )
 
 @Composable
@@ -109,4 +152,12 @@ fun purityBgColor(purityPercent: Double): Color {
         purityPercent >= 80.0 -> p.purityAmberBg
         else -> p.purityRedBg
     }
+}
+
+fun purityShortLabel(purityPercent: Double): String = when {
+    purityPercent >= 99.9 -> "Fine 999"
+    purityPercent >= 92.5 -> "Sterling"
+    purityPercent >= 80.0 -> "Standard"
+    purityPercent >= 60.0 -> "Medium"
+    else -> "Low"
 }

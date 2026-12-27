@@ -1,5 +1,8 @@
 package com.chandilab.app.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -8,8 +11,11 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -25,8 +31,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -73,6 +82,9 @@ fun AppNavigation(mainViewModel: MainViewModel, container: AppContainer) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val dueGroups by mainViewModel.dueGroups.collectAsStateWithLifecycle()
+    val dueCustomerCount = dueGroups.size
 
     LaunchedEffect(Unit) { mainViewModel.toastMessage.collect { snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short) } }
     LaunchedEffect(Unit) {
@@ -99,41 +111,73 @@ fun AppNavigation(mainViewModel: MainViewModel, container: AppContainer) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (showChrome) NavigationBar {
+            if (showChrome) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 bottomTabs.forEach { tab ->
                     NavigationBarItem(
                         selected = curRoute.startsWith(tab.matchPrefix),
                         onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             navController.navigate(tab.route) {
                                 popUpTo(Screen.Home.route) { saveState = true }
                                 launchSingleTop = true; restoreState = true
                             }
                         },
-                        icon = { Icon(tab.icon, tab.label) },
-                        label = { Text(tab.label) }
+                        icon = {
+                            if (tab.matchPrefix == "business" && dueCustomerCount > 0) {
+                                BadgedBox(badge = { Badge { Text("$dueCustomerCount") } }) {
+                                    Icon(tab.icon, tab.label)
+                                }
+                            } else {
+                                Icon(tab.icon, tab.label)
+                            }
+                        },
+                        label = { Text(tab.label, maxLines = 1) }
                     )
                 }
             }
         },
         floatingActionButton = {
             if (showFab) ExtendedFloatingActionButton(
-                onClick = { navController.navigate(Screen.NewTest.create()) },
-                icon = { Icon(Icons.Default.Add, null) }, text = { Text("New Test") }
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    navController.navigate(Screen.NewTest.create())
+                },
+                icon = { Icon(Icons.Default.Add, null) },
+                text = { Text("New Test") },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
             )
         }
     ) { padding ->
-        NavHost(navController = navController, startDestination = Screen.Home.route, modifier = Modifier.padding(padding)) {
+        NavHost(
+            navController = navController,
+            startDestination = Screen.Home.route,
+            modifier = Modifier.padding(padding),
+            enterTransition = { fadeIn(animationSpec = tween(180)) },
+            exitTransition = { fadeOut(animationSpec = tween(140)) }
+        ) {
             composable(Screen.Home.route) {
-                HomeScreen(mainViewModel, { navController.navigate(Screen.NewTest.create()) }, { navController.navigate(Screen.SampleDetail.create(it)) }, { navController.navigate(Screen.Business.create(3)) }, { navController.navigate(Screen.Records.route) })
+                HomeScreen(
+                    viewModel = mainViewModel,
+                    onNewTest = { navController.navigate(Screen.NewTest.create()) },
+                    onSampleClick = { navController.navigate(Screen.SampleDetail.create(it)) },
+                    onOpenBusinessTab = { tabIdx -> navController.navigate(Screen.Business.create(tabIdx)) },
+                    onOpenRecords = { navController.navigate(Screen.Records.route) }
+                )
             }
-            composable(Screen.Records.route) { RecordsScreen(mainViewModel) { navController.navigate(Screen.SampleDetail.create(it)) } }
+            composable(Screen.Records.route) {
+                RecordsScreen(mainViewModel) { navController.navigate(Screen.SampleDetail.create(it)) }
+            }
             composable(Screen.Business.route, arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) { entry ->
                 BusinessHubScreen(mainViewModel, entry.arguments?.getInt("tab") ?: 0) { start, end ->
-                    mainViewModel.resetFilter(); mainViewModel.updateFilter { it.copy(dateStartMillis = start, dateEndMillis = end) }
+                    mainViewModel.resetFilter()
+                    mainViewModel.updateFilter { it.copy(dateStartMillis = start, dateEndMillis = end) }
                     navController.navigate(Screen.Records.route)
                 }
             }
-            composable(Screen.Customers.route) { CustomersScreen(mainViewModel) { navController.navigate(Screen.CustomerDetail.create(it)) } }
+            composable(Screen.Customers.route) {
+                CustomersScreen(mainViewModel) { navController.navigate(Screen.CustomerDetail.create(it)) }
+            }
             composable(Screen.Settings.route) { SettingsScreen(mainViewModel) }
             composable(
                 Screen.NewTest.route,
@@ -153,11 +197,23 @@ fun AppNavigation(mainViewModel: MainViewModel, container: AppContainer) {
             }
             composable(Screen.SampleDetail.route, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                 val id = entry.arguments?.getLong("id") ?: return@composable
-                SampleDetailScreen(id, mainViewModel, { navController.popBackStack() }, { navController.navigate(Screen.NewTest.create(editId = it)) }, { navController.navigate(Screen.NewTest.create(dupId = it)) }, { navController.navigate(Screen.CustomerDetail.create(it)) }, { sId, idx -> navController.navigate(Screen.ImageViewer.create(sId, idx)) })
+                SampleDetailScreen(
+                    id, mainViewModel,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(Screen.NewTest.create(editId = it)) },
+                    onDuplicate = { navController.navigate(Screen.NewTest.create(dupId = it)) },
+                    onOpenCustomer = { navController.navigate(Screen.CustomerDetail.create(it)) },
+                    onOpenImageViewer = { sId, idx -> navController.navigate(Screen.ImageViewer.create(sId, idx)) }
+                )
             }
             composable(Screen.CustomerDetail.route, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                 val id = entry.arguments?.getLong("id") ?: return@composable
-                CustomerDetailScreen(id, mainViewModel, { navController.popBackStack() }) { navController.navigate(Screen.SampleDetail.create(it)) }
+                CustomerDetailScreen(
+                    id, mainViewModel,
+                    onBack = { navController.popBackStack() },
+                    onSampleClick = { sId -> navController.navigate(Screen.SampleDetail.create(sId)) },
+                    onNewTest = { navController.navigate(Screen.NewTest.create()) }
+                )
             }
             composable(Screen.ImageViewer.route, arguments = listOf(navArgument("sampleId") { type = NavType.LongType }, navArgument("index") { type = NavType.IntType })) { entry ->
                 FullScreenImageViewer(entry.arguments?.getLong("sampleId") ?: return@composable, entry.arguments?.getInt("index") ?: 0, mainViewModel) { navController.popBackStack() }

@@ -3,7 +3,10 @@ package com.chandilab.app.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,14 +23,21 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Store
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,10 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -79,7 +92,8 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             viewModel.container.imageStorage.saveLogoFromUri(uri)?.let {
-                viewModel.container.settingsStore.updateLogoPath(it); viewModel.emitToast("Lab logo updated")
+                viewModel.container.settingsStore.updateLogoPath(it)
+                viewModel.emitToast("Lab logo updated")
             }
         }
     }
@@ -106,84 +120,280 @@ fun SettingsScreen(viewModel: MainViewModel) {
 
     if (showPinDialog) {
         AlertDialog(
-            onDismissRequest = { showPinDialog = false }, title = { Text("Set 4-Digit App PIN") },
-            text = { OutlinedTextField(value = newPin, onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) newPin = it }, label = { Text("4-digit PIN") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true) },
-            confirmButton = { TextButton(enabled = newPin.length == 4, onClick = { scope.launch { viewModel.container.settingsStore.setPin(true, newPin); newPin = ""; showPinDialog = false; viewModel.emitToast("PIN lock enabled") } }) { Text("Enable") } },
+            onDismissRequest = { showPinDialog = false },
+            title = { Text("Set 4-Digit App PIN") },
+            text = {
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) newPin = it },
+                    label = { Text("4-digit PIN") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp)
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newPin.length == 4,
+                    onClick = {
+                        scope.launch {
+                            viewModel.container.settingsStore.setPin(true, newPin)
+                            newPin = ""
+                            showPinDialog = false
+                            viewModel.emitToast("PIN lock enabled")
+                        }
+                    }
+                ) { Text("Enable") }
+            },
             dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("Cancel") } }
         )
     }
-    if (showClearConfirm) ConfirmDialog("Clear All Data?", "This permanently deletes all customers, samples, photos, expenses, and daybooks.", "Clear Everything", onConfirm = { viewModel.clearAllDemoData(); showClearConfirm = false }, onDismiss = { showClearConfirm = false })
+    if (showClearConfirm) {
+        ConfirmDialog(
+            "Clear All Data?",
+            "This permanently deletes all customers, samples, photos, expenses, and daybooks.",
+            "Clear Everything",
+            onConfirm = { viewModel.clearAllDemoData(); showClearConfirm = false },
+            onDismiss = { showClearConfirm = false }
+        )
+    }
 
-    LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 36.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         item { Text("Settings", style = MaterialTheme.typography.headlineMedium) }
+
         item {
             AssayCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Lab Identity (PDF Headers)", style = MaterialTheme.typography.titleMedium, color = p.silver)
+                    SettingsSectionTitle(Icons.Default.Store, "Lab Identity (PDF Reports)")
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFF8FAFC),
+                        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (settings.logoPath.isNotBlank() && File(settings.logoPath).exists()) {
+                                AsyncImage(
+                                    model = File(settings.logoPath),
+                                    contentDescription = "Lab Logo Preview",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF1A3A8A)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("Ag", color = Color(0xFFE8B949), fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "PDF HEADER PREVIEW",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF64748B)
+                                )
+                                Text(
+                                    labName.ifBlank { "ChandiLab Silver Testing" },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color(0xFF0F172A),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val sub = listOf(ownerName, phone, address).filter { it.isNotBlank() }.joinToString(" • ")
+                                if (sub.isNotBlank()) {
+                                    Text(
+                                        sub,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF475569),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (settings.logoPath.isNotBlank() && File(settings.logoPath).exists()) {
-                            AsyncImage(model = File(settings.logoPath), contentDescription = "Lab Logo", contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)))
+                        OutlinedButton(
+                            onClick = { logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Default.Image, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (settings.logoPath.isNotBlank()) "Change Logo" else "Pick Lab Logo")
                         }
-                        OutlinedButton(onClick = { logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icon(Icons.Default.Image, null); Spacer(Modifier.width(6.dp)); Text("Pick Lab Logo") }
                     }
-                    OutlinedTextField(value = labName, onValueChange = { labName = it }, label = { Text("Lab Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = ownerName, onValueChange = { ownerName = it }, label = { Text("Owner Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Address") }, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = { scope.launch { viewModel.container.settingsStore.updateLabProfile(labName, ownerName, phone, address); viewModel.emitToast("Lab profile saved") } }, modifier = Modifier.fillMaxWidth()) { Text("Save Lab Profile") }
+
+                    OutlinedTextField(value = labName, onValueChange = { labName = it }, label = { Text("Lab Name") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = ownerName, onValueChange = { ownerName = it }, label = { Text("Owner Name") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Address") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                viewModel.container.settingsStore.updateLabProfile(labName, ownerName, phone, address)
+                                viewModel.emitToast("Lab profile saved")
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Save Lab Profile") }
                 }
             }
         }
+
         item {
             AssayCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Rates & Defaults", style = MaterialTheme.typography.titleMedium, color = p.silver)
-                    OutlinedTextField(value = silverRate, onValueChange = { silverRate = it }, label = { Text("Silver Rate (₹ / gram)") }, supportingText = { Text("Updated: ${Formatters.date(settings.silverRateUpdatedAt)}") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    SettingsSectionTitle(Icons.Default.Tune, "Rates & Defaults")
+                    OutlinedTextField(
+                        value = silverRate,
+                        onValueChange = { silverRate = it },
+                        label = { Text("Silver Rate (₹ / gram)") },
+                        supportingText = { Text("Updated: ${Formatters.date(settings.silverRateUpdatedAt)}") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(value = defaultFee, onValueChange = { defaultFee = it }, label = { Text("Default Fee (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = defaultSample, onValueChange = { defaultSample = it }, label = { Text("Default Sample (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = defaultFee, onValueChange = { defaultFee = it }, label = { Text("Default Fee (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = defaultSample, onValueChange = { defaultSample = it }, label = { Text("Default Sample (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(value = sampleTarget, onValueChange = { sampleTarget = it }, label = { Text("Monthly Samples Goal") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = revenueTarget, onValueChange = { revenueTarget = it }, label = { Text("Monthly Rev Goal (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = sampleTarget, onValueChange = { sampleTarget = it }, label = { Text("Monthly Samples Goal") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = revenueTarget, onValueChange = { revenueTarget = it }, label = { Text("Monthly Rev Goal (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                     }
-                    Button(onClick = {
-                        scope.launch {
-                            silverRate.toDoubleOrNull()?.let { viewModel.container.settingsStore.updateSilverRate(it) }
-                            viewModel.container.settingsStore.updateDefaults(defaultFee.toDoubleOrNull() ?: 100.0, defaultSample.toDoubleOrNull() ?: 1.0)
-                            viewModel.container.settingsStore.updateTargets(sampleTarget.toIntOrNull() ?: 150, revenueTarget.toDoubleOrNull() ?: 25000.0)
-                            viewModel.emitToast("Rates & goals saved")
-                        }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Save Rates & Goals") }
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                silverRate.toDoubleOrNull()?.let { viewModel.container.settingsStore.updateSilverRate(it) }
+                                viewModel.container.settingsStore.updateDefaults(defaultFee.toDoubleOrNull() ?: 100.0, defaultSample.toDoubleOrNull() ?: 1.0)
+                                viewModel.container.settingsStore.updateTargets(sampleTarget.toIntOrNull() ?: 150, revenueTarget.toDoubleOrNull() ?: 25000.0)
+                                viewModel.emitToast("Rates & goals saved")
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Save Rates & Goals") }
                 }
             }
         }
+
         item {
             AssayCard {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Appearance & Security", style = MaterialTheme.typography.titleMedium, color = p.silver)
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingsSectionTitle(Icons.Default.Security, "Appearance & Security")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Dark Theme (Charcoal / Silver)")
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Dark Theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("Charcoal & silver shop theme", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Switch(checked = settings.isDarkTheme, onCheckedChange = { dark -> scope.launch { viewModel.container.settingsStore.setDarkTheme(dark) } })
                     }
+                    HorizontalDivider(color = p.dividerSubtle)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("PIN App Lock")
-                        Switch(checked = settings.pinEnabled, onCheckedChange = { on -> if (on) showPinDialog = true else scope.launch { viewModel.container.settingsStore.setPin(false); viewModel.emitToast("PIN lock disabled") } })
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("PIN App Lock", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("Require 4-digit PIN when opening app", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = settings.pinEnabled,
+                            onCheckedChange = { on ->
+                                if (on) showPinDialog = true
+                                else scope.launch {
+                                    viewModel.container.settingsStore.setPin(false)
+                                    viewModel.emitToast("PIN lock disabled")
+                                }
+                            }
+                        )
                     }
                 }
             }
         }
+
         item {
             AssayCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Backup, Export & Data", style = MaterialTheme.typography.titleMedium, color = p.silver)
-                    Button(onClick = { backupLauncher.launch("ChandiLab_Backup_${Formatters.dayKey(System.currentTimeMillis())}.zip") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Backup, null); Spacer(Modifier.width(6.dp)); Text("Backup Data + Photos (ZIP)") }
-                    OutlinedButton(onClick = { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Restore, null); Spacer(Modifier.width(6.dp)); Text("Restore from Backup ZIP") }
-                    OutlinedButton(onClick = { csvLauncher.launch("ChandiLab_All_${Formatters.dayKey(System.currentTimeMillis())}.csv") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(6.dp)); Text("Export All Records (CSV)") }
-                    OutlinedButton(onClick = { showClearConfirm = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.DeleteForever, null); Spacer(Modifier.width(6.dp)); Text("Clear Demo / All Data") }
-                    Text("100% Offline • Stored privately on your phone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                    SettingsSectionTitle(Icons.Default.Storage, "Backup, Export & Data")
+                    Button(
+                        onClick = { backupLauncher.launch("ChandiLab_Backup_${Formatters.dayKey(System.currentTimeMillis())}.zip") },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Backup, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Backup Data + Photos (ZIP)")
+                    }
+                    OutlinedButton(
+                        onClick = { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Restore, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Restore from Backup ZIP")
+                    }
+                    OutlinedButton(
+                        onClick = { csvLauncher.launch("ChandiLab_All_${Formatters.dayKey(System.currentTimeMillis())}.csv") },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.FileDownload, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Export All Records (CSV)")
+                    }
+                    OutlinedButton(
+                        onClick = { showClearConfirm = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.DeleteForever, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Clear Demo / All Data")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Lock, null, tint = p.silver, modifier = Modifier.size(14.dp))
+                        Text(
+                            "100% Offline • All data & photos stay private on your phone",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSectionTitle(icon: ImageVector, title: String) {
+    val p = LocalAssayPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(16.dp))
+        }
+        Text(title, style = MaterialTheme.typography.titleMedium, color = p.silver, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -71,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -78,11 +79,15 @@ import com.chandilab.app.data.db.SampleImageEntity
 import com.chandilab.app.domain.Formatters
 import com.chandilab.app.ui.components.AssayCard
 import com.chandilab.app.ui.components.ConfirmDialog
+import com.chandilab.app.ui.components.CustomerAvatar
 import com.chandilab.app.ui.components.EmptyStateView
 import com.chandilab.app.ui.components.PaymentBadge
+import com.chandilab.app.ui.components.PurityScaleBar
+import com.chandilab.app.ui.components.dialPhoneNumber
 import com.chandilab.app.ui.theme.LocalAssayPalette
 import com.chandilab.app.ui.theme.purityBgColor
 import com.chandilab.app.ui.theme.purityColor
+import com.chandilab.app.ui.theme.purityShortLabel
 import com.chandilab.app.ui.viewmodel.MainViewModel
 import com.chandilab.app.util.ShareHelper
 import kotlinx.coroutines.launch
@@ -112,8 +117,12 @@ fun SampleDetailScreen(
     var captionText by remember { mutableStateOf("") }
     var tempCameraFile by remember { mutableStateOf<File?>(null) }
 
-    val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) tempCameraFile?.let { viewModel.addCameraPhotoToSample(sampleId, it) } }
-    val pickLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> uris.forEach { viewModel.addPhotoToSample(sampleId, it) } }
+    val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) tempCameraFile?.let { viewModel.addCameraPhotoToSample(sampleId, it) }
+    }
+    val pickLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        uris.forEach { viewModel.addPhotoToSample(sampleId, it) }
+    }
 
     if (item == null) {
         Scaffold(topBar = { TopAppBar(title = { Text("Sample") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }) }) { pad ->
@@ -121,18 +130,35 @@ fun SampleDetailScreen(
         }
         return
     }
-    if (showDeleteConfirm) ConfirmDialog("Delete ${item.sample.reportNo}?", "You can undo immediately from the snackbar.", onConfirm = { showDeleteConfirm = false; viewModel.deleteSamples(listOf(item.id)); onBack() }, onDismiss = { showDeleteConfirm = false })
-    imageToDelete?.let { img -> ConfirmDialog("Delete Photo?", "This removes the photo from the report.", onConfirm = { viewModel.deleteImage(img); imageToDelete = null }, onDismiss = { imageToDelete = null }) }
+    if (showDeleteConfirm) {
+        ConfirmDialog(
+            "Delete ${item.sample.reportNo}?",
+            "You can undo immediately from the snackbar.",
+            onConfirm = { showDeleteConfirm = false; viewModel.deleteSamples(listOf(item.id)); onBack() },
+            onDismiss = { showDeleteConfirm = false }
+        )
+    }
+    imageToDelete?.let { img ->
+        ConfirmDialog(
+            "Delete Photo?",
+            "This removes the photo from the report.",
+            onConfirm = { viewModel.deleteImage(img); imageToDelete = null },
+            onDismiss = { imageToDelete = null }
+        )
+    }
     captionImage?.let { img ->
         AlertDialog(
-            onDismissRequest = { captionImage = null }, title = { Text("Edit Caption") },
-            text = { OutlinedTextField(value = captionText, onValueChange = { captionText = it }, label = { Text("Caption") }, singleLine = true) },
+            onDismissRequest = { captionImage = null },
+            title = { Text("Edit Caption") },
+            text = { OutlinedTextField(value = captionText, onValueChange = { captionText = it }, label = { Text("Caption") }, singleLine = true, shape = RoundedCornerShape(12.dp)) },
             confirmButton = { TextButton(onClick = { viewModel.updateImageCaption(img.id, captionText); captionImage = null }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { captionImage = null }) { Text("Cancel") } }
         )
     }
 
-    val pColor = purityColor(item.sample.purityPercent); val pBg = purityBgColor(item.sample.purityPercent)
+    val pColor = purityColor(item.sample.purityPercent)
+    val pBg = purityBgColor(item.sample.purityPercent)
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -146,42 +172,144 @@ fun SampleDetailScreen(
             )
         }
     ) { pad ->
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(pad),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 40.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             item {
-                Surface(shape = RoundedCornerShape(16.dp), color = pBg, border = BorderStroke(1.5.dp, pColor.copy(alpha = 0.6f)), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${item.sample.ornamentType.uppercase()} • ${item.sample.pieces} PCS", style = MaterialTheme.typography.labelMedium, color = pColor, fontWeight = FontWeight.Bold)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = pBg,
+                    border = BorderStroke(1.5.dp, pColor.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "${item.sample.ornamentType.uppercase()} • ${item.sample.pieces} PCS",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = pColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = pColor.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    purityShortLabel(item.sample.purityPercent),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = pColor,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            "${Formatters.purity(item.sample.purityPercent)} SILVER",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = pColor
+                        )
+                        Text(
+                            "Fine Silver: ${Formatters.grams(item.sample.fineSilverG)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                         Spacer(Modifier.height(4.dp))
-                        Text("${Formatters.purity(item.sample.purityPercent)} SILVER", style = MaterialTheme.typography.headlineLarge, color = pColor)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Fine Silver: ${Formatters.grams(item.sample.fineSilverG)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        PurityScaleBar(purityPercent = item.sample.purityPercent)
                     }
                 }
             }
+
             item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { scope.launch { ShareHelper.shareFile(context, viewModel.container.pdfGenerator.generateSampleReport(item, settings), "application/pdf", "Share PDF Report") } }) {
-                        Icon(Icons.Default.PictureAsPdf, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Share PDF")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                ShareHelper.shareFile(
+                                    context,
+                                    viewModel.container.pdfGenerator.generateSampleReport(item, settings),
+                                    "application/pdf",
+                                    "Share PDF Report"
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.PictureAsPdf, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("PDF", maxLines = 1)
                     }
-                    OutlinedButton(onClick = { ShareHelper.shareText(context, ShareHelper.buildSampleTextSummary(item, settings), "Share on WhatsApp") }) {
-                        Icon(Icons.Default.Share, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("WhatsApp Text")
+                    OutlinedButton(
+                        onClick = { ShareHelper.shareText(context, ShareHelper.buildSampleTextSummary(item, settings), "Share on WhatsApp") },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("WhatsApp", maxLines = 1)
                     }
-                    if (item.amountDue > 0.001) OutlinedButton(onClick = { viewModel.markSamplesPaid(listOf(item.id)) }) {
-                        Icon(Icons.Default.DoneAll, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Mark Paid")
+                    if (item.amountDue > 0.001) {
+                        OutlinedButton(
+                            onClick = { viewModel.markSamplesPaid(listOf(item.id)) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.DoneAll, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Paid", maxLines = 1)
+                        }
                     }
                 }
             }
+
             item {
                 AssayCard(onClick = { onOpenCustomer(item.customer.id) }) {
-                    Row(modifier = Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column {
-                            Text(item.customer.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(listOf(item.customer.phone, item.customer.village).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Tap to view customer history" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.padding(14.dp).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CustomerAvatar(name = item.customer.name, size = 44.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.customer.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOf(item.customer.phone, item.customer.village).filter { it.isNotBlank() }
+                                    .joinToString(" • ").ifBlank { "Tap to view customer history" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text("View Profile", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        if (item.customer.phone.isNotBlank()) {
+                            IconButton(
+                                onClick = { dialPhoneNumber(context, item.customer.phone) },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(p.purityGreenBg)
+                            ) {
+                                Icon(Icons.Default.Call, "Call customer", tint = p.purityGreen, modifier = Modifier.size(18.dp))
+                            }
+                        } else {
+                            Text("Profile", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }
+
             item {
                 AssayCard {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -204,6 +332,7 @@ fun SampleDetailScreen(
                     }
                 }
             }
+
             item {
                 AssayCard {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -218,14 +347,19 @@ fun SampleDetailScreen(
                     }
                 }
             }
+
             item {
                 AssayCard {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("Photos (${item.images.size})", style = MaterialTheme.typography.titleMedium, color = p.silver)
                             Row {
-                                IconButton(onClick = { val (uri, f) = viewModel.container.imageStorage.createCameraTempUri(); tempCameraFile = f; camLauncher.launch(uri) }) { Icon(Icons.Default.CameraAlt, "Camera") }
-                                IconButton(onClick = { pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icon(Icons.Default.PhotoLibrary, "Gallery") }
+                                IconButton(onClick = { val (uri, f) = viewModel.container.imageStorage.createCameraTempUri(); tempCameraFile = f; camLauncher.launch(uri) }) {
+                                    Icon(Icons.Default.CameraAlt, "Camera")
+                                }
+                                IconButton(onClick = { pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                                    Icon(Icons.Default.PhotoLibrary, "Gallery")
+                                }
                             }
                         }
                         if (item.images.isEmpty()) Text("No photos attached yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -233,11 +367,32 @@ fun SampleDetailScreen(
                             itemsIndexed(item.images) { idx, img ->
                                 Column(modifier = Modifier.width(116.dp)) {
                                     Box(modifier = Modifier.size(116.dp)) {
-                                        AsyncImage(model = File(img.filePath), contentDescription = img.caption, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).clickable { onOpenImageViewer(item.id, idx) })
-                                        IconButton(onClick = { viewModel.setCoverImage(item.id, img.id) }, modifier = Modifier.align(Alignment.TopStart).size(28.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), CircleShape)) { Icon(if (img.isCover) Icons.Default.Star else Icons.Outlined.StarBorder, null, tint = p.gold, modifier = Modifier.size(16.dp)) }
-                                        IconButton(onClick = { imageToDelete = img }, modifier = Modifier.align(Alignment.TopEnd).size(28.dp).background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f), CircleShape)) { Icon(Icons.Default.Delete, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                                        AsyncImage(
+                                            model = File(img.filePath),
+                                            contentDescription = img.caption,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).clickable { onOpenImageViewer(item.id, idx) }
+                                        )
+                                        IconButton(
+                                            onClick = { viewModel.setCoverImage(item.id, img.id) },
+                                            modifier = Modifier.align(Alignment.TopStart).size(28.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), CircleShape)
+                                        ) {
+                                            Icon(if (img.isCover) Icons.Default.Star else Icons.Outlined.StarBorder, null, tint = p.gold, modifier = Modifier.size(16.dp))
+                                        }
+                                        IconButton(
+                                            onClick = { imageToDelete = img },
+                                            modifier = Modifier.align(Alignment.TopEnd).size(28.dp).background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f), CircleShape)
+                                        ) {
+                                            Icon(Icons.Default.Delete, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                        }
                                     }
-                                    Text(img.caption.ifBlank { "Tap to caption" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 4.dp).clickable { captionImage = img; captionText = img.caption })
+                                    Text(
+                                        img.caption.ifBlank { "Tap to caption" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(top = 4.dp).clickable { captionImage = img; captionText = img.caption }
+                                    )
                                 }
                             }
                         }
@@ -273,10 +428,18 @@ fun FullScreenImageViewer(sampleId: Long, initialIndex: Int, viewModel: MainView
                     .pointerInput(Unit) { detectTransformGestures { _, pan, zoom, _ -> scale = (scale * zoom).coerceIn(1f, 4f); if (scale > 1f) { offsetX += pan.x; offsetY += pan.y } else { offsetX = 0f; offsetY = 0f } } },
                 contentAlignment = Alignment.Center
             ) {
-                AsyncImage(model = File(images[page].filePath), contentDescription = images[page].caption, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY))
+                AsyncImage(
+                    model = File(images[page].filePath),
+                    contentDescription = images[page].caption,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY)
+                )
             }
         }
-        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)) { Icon(Icons.Default.Close, "Close", tint = Color.White) }
+        IconButton(
+            onClick = onClose,
+            modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)
+        ) { Icon(Icons.Default.Close, "Close", tint = Color.White) }
         val cap = images.getOrNull(pagerState.currentPage)?.caption.orEmpty()
         Surface(color = Color.Black.copy(alpha = 0.6f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             Text("${pagerState.currentPage + 1}/${images.size}" + if (cap.isNotBlank()) " • $cap" else "", color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))

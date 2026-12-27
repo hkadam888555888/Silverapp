@@ -2,8 +2,12 @@ package com.chandilab.app.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -18,13 +23,30 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Scale
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
@@ -55,9 +77,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chandilab.app.data.db.DaybookEntity
@@ -70,6 +96,7 @@ import com.chandilab.app.domain.PeriodType
 import com.chandilab.app.domain.PurityBand
 import com.chandilab.app.ui.components.AssayCard
 import com.chandilab.app.ui.components.ConfirmDialog
+import com.chandilab.app.ui.components.CustomerAvatar
 import com.chandilab.app.ui.components.DailyBarChart
 import com.chandilab.app.ui.components.DateRangePickerModal
 import com.chandilab.app.ui.components.DonutChart
@@ -82,10 +109,13 @@ import com.chandilab.app.ui.components.ProgressRing
 import com.chandilab.app.ui.components.SectionHeader
 import com.chandilab.app.ui.components.SingleDatePickerModal
 import com.chandilab.app.ui.components.WeekdayHourHeatmap
+import com.chandilab.app.ui.components.dialPhoneNumber
 import com.chandilab.app.ui.theme.LocalAssayPalette
 import com.chandilab.app.ui.viewmodel.MainViewModel
 import com.chandilab.app.util.ShareHelper
 import kotlinx.coroutines.launch
+
+private data class HubTab(val label: String, val icon: ImageVector)
 
 @Composable
 fun BusinessHubScreen(
@@ -93,9 +123,19 @@ fun BusinessHubScreen(
     initialTab: Int = 0,
     onDrillDownDateRange: (Long, Long) -> Unit
 ) {
-    val tabs = listOf("Overview", "Trends", "Register", "Dues", "Expenses", "Daybook")
+    val tabs = remember {
+        listOf(
+            HubTab("Overview", Icons.Default.Analytics),
+            HubTab("Trends", Icons.Default.ShowChart),
+            HubTab("Register", Icons.Default.CalendarMonth),
+            HubTab("Dues", Icons.Default.AccountBalanceWallet),
+            HubTab("Expenses", Icons.Default.ReceiptLong),
+            HubTab("Daybook", Icons.Default.MenuBook)
+        )
+    }
     var selectedTab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, tabs.lastIndex)) }
     val period by viewModel.businessPeriod.collectAsStateWithLifecycle()
+    val dueGroups by viewModel.dueGroups.collectAsStateWithLifecycle()
     var showCustomRange by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialTab) { selectedTab = initialTab.coerceIn(0, tabs.lastIndex) }
@@ -108,24 +148,59 @@ fun BusinessHubScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Text("Business Hub", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp))
+        Text(
+            "Business Hub",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp)
+        )
         ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
-            tabs.forEachIndexed { idx, title -> Tab(selected = selectedTab == idx, onClick = { selectedTab = idx }, text = { Text(title) }) }
+            tabs.forEachIndexed { idx, tab ->
+                val title = if (idx == 3 && dueGroups.isNotEmpty()) "${tab.label} (${dueGroups.size})" else tab.label
+                Tab(
+                    selected = selectedTab == idx,
+                    onClick = { selectedTab = idx },
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(tab.icon, null, modifier = Modifier.size(16.dp))
+                            Text(title, maxLines = 1)
+                        }
+                    }
+                )
+            }
         }
         if (selectedTab in listOf(0, 2, 4)) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 items(PeriodType.entries) { pt ->
-                    FilterChip(selected = period == pt, onClick = { if (pt == PeriodType.CUSTOM) showCustomRange = true else viewModel.setBusinessPeriod(pt) }, label = { Text(pt.label) })
+                    FilterChip(
+                        selected = period == pt,
+                        onClick = {
+                            if (pt == PeriodType.CUSTOM) showCustomRange = true
+                            else viewModel.setBusinessPeriod(pt)
+                        },
+                        label = { Text(pt.label) }
+                    )
                 }
             }
         }
-        when (selectedTab) {
-            0 -> OverviewTab(viewModel)
-            1 -> TrendsTab(viewModel)
-            2 -> RegisterTab(viewModel, onDrillDownDateRange)
-            3 -> DuesTab(viewModel)
-            4 -> ExpensesTab(viewModel)
-            5 -> DaybookTab(viewModel)
+        Crossfade(
+            targetState = selectedTab,
+            animationSpec = tween(180),
+            label = "hub_tab"
+        ) { tab ->
+            when (tab) {
+                0 -> OverviewTab(viewModel)
+                1 -> TrendsTab(viewModel)
+                2 -> RegisterTab(viewModel, onDrillDownDateRange)
+                3 -> DuesTab(viewModel)
+                4 -> ExpensesTab(viewModel)
+                5 -> DaybookTab(viewModel)
+            }
         }
     }
 }
@@ -136,8 +211,12 @@ private fun OverviewTab(viewModel: MainViewModel) {
     val expenses by viewModel.expenses.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val range by viewModel.activeDateRange.collectAsStateWithLifecycle()
-    val (curr, prev) = remember(range, allSamples, expenses, settings.silverRatePerGram) { viewModel.computePeriodStatsFor(range) }
-    val monthStats = remember(allSamples, expenses, settings.silverRatePerGram) { viewModel.computePeriodStatsFor(Formatters.periodRange(PeriodType.THIS_MONTH)).first }
+    val (curr, prev) = remember(range, allSamples, expenses, settings.silverRatePerGram) {
+        viewModel.computePeriodStatsFor(range)
+    }
+    val monthStats = remember(allSamples, expenses, settings.silverRatePerGram) {
+        viewModel.computePeriodStatsFor(Formatters.periodRange(PeriodType.THIS_MONTH)).first
+    }
     val p = LocalAssayPalette.current
 
     val insight = if (prev != null) Calculations.buildPlainLanguageInsight(range.label, curr, prev)
@@ -145,25 +224,135 @@ private fun OverviewTab(viewModel: MainViewModel) {
 
     LazyColumn(contentPadding = PaddingValues(16.dp, 6.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f), modifier = Modifier.fillMaxWidth()) {
-                Text(insight, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.padding(14.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Default.AutoAwesome,
+                        null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp).padding(top = 2.dp)
+                    )
+                    Text(insight, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                }
             }
         }
         item {
             AssayCard {
-                Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    ProgressRing(monthStats.sampleCount.toFloat() / settings.monthlySampleTarget.coerceAtLeast(1), "Monthly Samples", "${monthStats.sampleCount} / ${settings.monthlySampleTarget}", "This Month", MaterialTheme.colorScheme.primary)
-                    ProgressRing((monthStats.totalRevenue / settings.monthlyRevenueTarget.coerceAtLeast(1.0)).toFloat(), "Monthly Revenue", Formatters.rupees(monthStats.totalRevenue), "Goal ${Formatters.rupees(settings.monthlyRevenueTarget)}", p.gold)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    ProgressRing(
+                        monthStats.sampleCount.toFloat() / settings.monthlySampleTarget.coerceAtLeast(1),
+                        "Monthly Samples",
+                        "${monthStats.sampleCount} / ${settings.monthlySampleTarget}",
+                        "This Month",
+                        MaterialTheme.colorScheme.primary
+                    )
+                    ProgressRing(
+                        (monthStats.totalRevenue / settings.monthlyRevenueTarget.coerceAtLeast(1.0)).toFloat(),
+                        "Monthly Revenue",
+                        Formatters.rupees(monthStats.totalRevenue),
+                        "Goal ${Formatters.rupees(settings.monthlyRevenueTarget)}",
+                        p.gold
+                    )
                 }
             }
         }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { KpiTile("Samples", "${curr.sampleCount}", Modifier.weight(1f), growth = prev?.let { Calculations.growthPercent(curr.sampleCount.toDouble(), it.sampleCount.toDouble()) }); KpiTile("Pieces", "${curr.totalPieces}", Modifier.weight(1f), growth = prev?.let { Calculations.growthPercent(curr.totalPieces.toDouble(), it.totalPieces.toDouble()) }) } }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { KpiTile("Gross Weight", Formatters.grams(curr.grossWeightG), Modifier.weight(1f)); KpiTile("Fine Silver", if (curr.fineSilverG >= 1000.0) Formatters.kg(curr.fineSilverG) else Formatters.grams(curr.fineSilverG), Modifier.weight(1f)) } }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { KpiTile("Weighted Purity", Formatters.purity(curr.weightedAvgPurity), Modifier.weight(1f), subtitle = "Simple ${Formatters.purity(curr.simpleAvgPurity)}"); KpiTile("Total Revenue", Formatters.rupees(curr.totalRevenue), Modifier.weight(1f), valueColor = p.gold, growth = prev?.let { Calculations.growthPercent(curr.totalRevenue, it.totalRevenue) }) } }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { KpiTile("Expenses", Formatters.rupees(curr.expenses), Modifier.weight(1f), valueColor = p.purityRed); KpiTile("Net Profit", Formatters.rupees(curr.netProfit), Modifier.weight(1f), valueColor = if (curr.netProfit >= 0) p.purityGreen else p.purityRed, growth = prev?.let { Calculations.growthPercent(curr.netProfit, it.netProfit) }) } }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { KpiTile("Dues Outstanding", Formatters.rupees(curr.duesOutstanding), Modifier.weight(1f), valueColor = p.purityAmber); KpiTile("Retained Silver", Formatters.rupees(curr.retainedSilverValue), Modifier.weight(1f), valueColor = p.gold, subtitle = Formatters.grams(curr.retainedSilverG)) } }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { KpiTile("Customers Served", "${curr.customersServed}", Modifier.weight(1f), subtitle = "${curr.newCustomers} new • ${curr.returningCustomers} returning"); KpiTile("Repeat Rate", "${String.format("%.1f", curr.repeatCustomerRate)}%", Modifier.weight(1f), subtitle = "${String.format("%.1f", curr.avgSamplesPerCustomer)} samp/cust") } }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { KpiTile("Avg Fee / Sample", Formatters.rupees(curr.avgFeePerSample), Modifier.weight(1f), valueColor = p.gold); KpiTile("Fees Collected", Formatters.rupees(curr.feesCollected), Modifier.weight(1f), valueColor = p.purityGreen) } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                KpiTile(
+                    "Samples", "${curr.sampleCount}", Modifier.weight(1f),
+                    growth = prev?.let { Calculations.growthPercent(curr.sampleCount.toDouble(), it.sampleCount.toDouble()) },
+                    icon = Icons.Default.Science
+                )
+                KpiTile(
+                    "Pieces", "${curr.totalPieces}", Modifier.weight(1f),
+                    growth = prev?.let { Calculations.growthPercent(curr.totalPieces.toDouble(), it.totalPieces.toDouble()) },
+                    icon = Icons.Default.Inventory2
+                )
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                KpiTile("Gross Weight", Formatters.grams(curr.grossWeightG), Modifier.weight(1f), icon = Icons.Default.Scale)
+                KpiTile(
+                    "Fine Silver",
+                    if (curr.fineSilverG >= 1000.0) Formatters.kg(curr.fineSilverG) else Formatters.grams(curr.fineSilverG),
+                    Modifier.weight(1f),
+                    icon = Icons.Default.Verified
+                )
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                KpiTile(
+                    "Weighted Purity", Formatters.purity(curr.weightedAvgPurity), Modifier.weight(1f),
+                    subtitle = "Simple ${Formatters.purity(curr.simpleAvgPurity)}"
+                )
+                KpiTile(
+                    "Total Revenue", Formatters.rupees(curr.totalRevenue), Modifier.weight(1f),
+                    valueColor = p.gold,
+                    growth = prev?.let { Calculations.growthPercent(curr.totalRevenue, it.totalRevenue) },
+                    icon = Icons.Default.CurrencyRupee
+                )
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                KpiTile(
+                    "Expenses", Formatters.rupees(curr.expenses), Modifier.weight(1f),
+                    valueColor = p.purityRed, icon = Icons.Default.ReceiptLong
+                )
+                KpiTile(
+                    "Net Profit", Formatters.rupees(curr.netProfit), Modifier.weight(1f),
+                    valueColor = if (curr.netProfit >= 0) p.purityGreen else p.purityRed,
+                    growth = prev?.let { Calculations.growthPercent(curr.netProfit, it.netProfit) },
+                    icon = Icons.Default.TrendingUp
+                )
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                KpiTile(
+                    "Dues Outstanding", Formatters.rupees(curr.duesOutstanding), Modifier.weight(1f),
+                    valueColor = p.purityAmber, icon = Icons.Default.AccountBalanceWallet
+                )
+                KpiTile(
+                    "Retained Silver", Formatters.rupees(curr.retainedSilverValue), Modifier.weight(1f),
+                    valueColor = p.gold, subtitle = Formatters.grams(curr.retainedSilverG)
+                )
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                KpiTile(
+                    "Customers Served", "${curr.customersServed}", Modifier.weight(1f),
+                    subtitle = "${curr.newCustomers} new • ${curr.returningCustomers} returning",
+                    icon = Icons.Default.Groups
+                )
+                KpiTile(
+                    "Repeat Rate", "${String.format("%.1f", curr.repeatCustomerRate)}%", Modifier.weight(1f),
+                    subtitle = "${String.format("%.1f", curr.avgSamplesPerCustomer)} samp/cust",
+                    icon = Icons.Default.Repeat
+                )
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                KpiTile("Avg Fee / Sample", Formatters.rupees(curr.avgFeePerSample), Modifier.weight(1f), valueColor = p.gold)
+                KpiTile("Fees Collected", Formatters.rupees(curr.feesCollected), Modifier.weight(1f), valueColor = p.purityGreen, icon = Icons.Default.Payments)
+            }
+        }
     }
 }
 
@@ -197,8 +386,34 @@ private fun TrendsTab(viewModel: MainViewModel) {
         item { AssayCard { Column(Modifier.padding(14.dp)) { SectionHeader("Purity Distribution"); DonutChart(puritySlices, "Total", "${allSamples.size}") } } }
         item { AssayCard { Column(Modifier.padding(14.dp)) { SectionHeader("Ornament Mix & Avg Purity"); OrnamentHorizontalBars(ornamentStats) } } }
         item { AssayCard { Column(Modifier.padding(14.dp)) { SectionHeader("Busiest Days & Peak Hours"); WeekdayHourHeatmap(heatmap) } } }
-        item { AssayCard { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { SectionHeader("Top 10 Customers (by Samples)"); if (topBySamples.isEmpty()) Text("No data yet", color = MaterialTheme.colorScheme.onSurfaceVariant); topBySamples.forEachIndexed { i, cs -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("${i + 1}. ${cs.customer.name}", style = MaterialTheme.typography.bodyMedium); Text("${cs.sampleCount} samples", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium) } } } } }
-        item { AssayCard { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { SectionHeader("Top 10 Customers (by Revenue)"); if (topByRevenue.isEmpty()) Text("No data yet", color = MaterialTheme.colorScheme.onSurfaceVariant); topByRevenue.forEachIndexed { i, cs -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("${i + 1}. ${cs.customer.name}", style = MaterialTheme.typography.bodyMedium); Text(Formatters.rupees(cs.totalRevenue), fontWeight = FontWeight.Bold, color = p.gold, style = MaterialTheme.typography.bodyMedium) } } } } }
+        item {
+            AssayCard {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader("Top 10 Customers (by Samples)")
+                    if (topBySamples.isEmpty()) Text("No data yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    topBySamples.forEachIndexed { i, cs ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("${i + 1}. ${cs.customer.name}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text("${cs.sampleCount} samples", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            AssayCard {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader("Top 10 Customers (by Revenue)")
+                    if (topByRevenue.isEmpty()) Text("No data yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    topByRevenue.forEachIndexed { i, cs ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("${i + 1}. ${cs.customer.name}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(Formatters.rupees(cs.totalRevenue), fontWeight = FontWeight.Bold, color = p.gold, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -242,7 +457,12 @@ private fun RegisterTab(viewModel: MainViewModel, onDrillDown: (Long, Long) -> U
             }
         }
         item {
-            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text("TOTALS (${rows.sumOf { it.sampleCount }} samples)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -289,22 +509,62 @@ private fun DuesTab(viewModel: MainViewModel) {
                 KpiTile("30+ days", Formatters.rupees(groups.filter { it.bucket == AgeingBucket.DAYS_30_PLUS }.sumOf { it.totalDue }), Modifier.weight(1f), valueColor = p.purityRed)
             }
         }
-        item { Text("Total Outstanding: ${Formatters.rupees(groups.sumOf { it.totalDue })}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = p.gold) }
+        item {
+            Text(
+                "Total Outstanding: ${Formatters.rupees(groups.sumOf { it.totalDue })}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = p.gold
+            )
+        }
         if (groups.isEmpty()) item { EmptyStateView("All dues collected!", "Zero pending or partial payments.") }
         else items(groups, key = { it.customer.id }) { g ->
             AssayCard {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column {
-                            Text(g.customer.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("${g.samples.size} pending • Oldest ${g.oldestDays}d (${g.bucket.label})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        CustomerAvatar(name = g.customer.name, size = 42.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(g.customer.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${g.samples.size} pending • Oldest ${g.oldestDays}d (${g.bucket.label})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Text(Formatters.rupees(g.totalDue), style = MaterialTheme.typography.titleLarge, color = p.purityRed, fontWeight = FontWeight.Bold)
                     }
                     Text(g.samples.joinToString(", ") { it.sample.reportNo }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { viewModel.markSamplesPaid(g.samples.map { it.id }) }) { Icon(Icons.Default.DoneAll, null); Spacer(Modifier.width(4.dp)); Text("Mark Paid") }
-                        OutlinedButton(onClick = { ShareHelper.shareText(context, ShareHelper.buildDueReminderText(g, settings), "Send Reminder") }) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(4.dp)); Text("WhatsApp Reminder") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = { viewModel.markSamplesPaid(g.samples.map { it.id }) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.DoneAll, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Mark Paid", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { ShareHelper.shareText(context, ShareHelper.buildDueReminderText(g, settings), "Send Reminder") },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Remind", maxLines = 1)
+                        }
+                        if (g.customer.phone.isNotBlank()) {
+                            IconButton(
+                                onClick = { dialPhoneNumber(context, g.customer.phone) },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(p.purityGreenBg)
+                            ) {
+                                Icon(Icons.Default.Call, "Call ${g.customer.name}", tint = p.purityGreen, modifier = Modifier.size(18.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -335,7 +595,17 @@ private fun ExpensesTab(viewModel: MainViewModel) {
     }
 
     LazyColumn(contentPadding = PaddingValues(16.dp, 6.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Button(onClick = { editing = null; showDialog = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add Expense") } }
+        item {
+            Button(
+                onClick = { editing = null; showDialog = true },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Add, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Add Expense")
+            }
+        }
         item { AssayCard { Column(Modifier.padding(14.dp)) { SectionHeader("${range.label} Expense Mix"); DonutChart(slices, "Total", Formatters.rupees(filtered.sumOf { it.amount })) } } }
         if (filtered.isEmpty()) item { EmptyStateView("No expenses logged", "Add shop costs to calculate true net profit.") }
         else items(filtered, key = { it.id }) { exp ->
@@ -366,19 +636,32 @@ private fun ExpenseFormDialog(initial: ExpenseEntity?, onSave: (ExpenseEntity) -
     if (pickDate) SingleDatePickerModal(dateMillis, { dateMillis = it }, { pickDate = false })
 
     AlertDialog(
-        onDismissRequest = onDismiss, title = { Text(if (initial == null) "Add Expense" else "Edit Expense") },
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Add Expense" else "Edit Expense") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ExposedDropdownMenuBox(expanded = catMenu, onExpandedChange = { catMenu = it }) {
-                    OutlinedTextField(value = category, onValueChange = {}, readOnly = true, label = { Text("Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(catMenu) }, modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable))
-                    ExposedDropdownMenu(expanded = catMenu, onDismissRequest = { catMenu = false }) { ExpenseCategories.ALL.forEach { c -> DropdownMenuItem(text = { Text(c) }, onClick = { category = c; catMenu = false }) } }
+                    OutlinedTextField(
+                        value = category, onValueChange = {}, readOnly = true, label = { Text("Category") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(catMenu) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    )
+                    ExposedDropdownMenu(expanded = catMenu, onDismissRequest = { catMenu = false }) {
+                        ExpenseCategories.ALL.forEach { c -> DropdownMenuItem(text = { Text(c) }, onClick = { category = c; catMenu = false }) }
+                    }
                 }
-                OutlinedTextField(value = amountStr, onValueChange = { amountStr = it }, label = { Text("Amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = amountStr, onValueChange = { amountStr = it }, label = { Text("Amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                 TextButton(onClick = { pickDate = true }) { Text("Date: ${Formatters.date(dateMillis)}") }
             }
         },
-        confirmButton = { TextButton(enabled = (amountStr.toDoubleOrNull() ?: 0.0) > 0.0, onClick = { onSave(ExpenseEntity(initial?.id ?: 0L, category, amountStr.toDouble(), note.trim(), dateMillis)) }) { Text("Save") } },
+        confirmButton = {
+            TextButton(
+                enabled = (amountStr.toDoubleOrNull() ?: 0.0) > 0.0,
+                onClick = { onSave(ExpenseEntity(initial?.id ?: 0L, category, amountStr.toDouble(), note.trim(), dateMillis)) }
+            ) { Text("Save") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
@@ -408,23 +691,91 @@ private fun DaybookTab(viewModel: MainViewModel) {
 
     LazyColumn(contentPadding = PaddingValues(16.dp, 10.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            AssayCard {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, p.cardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Today's Daybook ($todayKey)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(value = openingStr, onValueChange = { openingStr = it }, label = { Text("Opening Cash (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("+ Fees Collected", color = p.purityGreen); Text(Formatters.rupees(todayFees), color = p.purityGreen, fontWeight = FontWeight.Bold) }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("− Expenses Paid", color = p.purityRed); Text(Formatters.rupees(todayExp), color = p.purityRed, fontWeight = FontWeight.Bold) }
-                    HorizontalDivider()
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Cash in Hand", fontWeight = FontWeight.Bold); Text(Formatters.rupees(expected), color = p.gold, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-                    OutlinedTextField(value = closingStr, onValueChange = { closingStr = it }, label = { Text("Actual Closing Cash (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (closing != null) Text("Variance: ${Formatters.rupees(closing - expected)}", color = if (closing == expected) p.purityGreen else p.purityAmber, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(value = noteStr, onValueChange = { noteStr = it }, label = { Text("Note") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { viewModel.upsertDaybook(DaybookEntity(todayKey, opening, closing, noteStr.trim(), false)) }, modifier = Modifier.weight(1f)) { Text("Save Open") }
-                        Button(onClick = { viewModel.upsertDaybook(DaybookEntity(todayKey, opening, closing ?: expected, noteStr.trim(), true)) }, modifier = Modifier.weight(1f)) { Text("Close Day") }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Today's Daybook", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (todayDb?.isClosed == true) p.purityGreenBg else p.goldBg
+                        ) {
+                            Text(
+                                if (todayDb?.isClosed == true) "Closed" else todayKey,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (todayDb?.isClosed == true) p.purityGreen else p.gold,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
-                    OutlinedButton(onClick = { scope.launch { ShareHelper.shareFile(context, viewModel.container.pdfGenerator.generateDaybookPdf(todayKey, opening, todayFees, todayExp, closing, noteStr, settings), "application/pdf", "Share Daybook PDF") } }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.PictureAsPdf, null); Spacer(Modifier.width(6.dp)); Text("Share Daybook PDF")
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CashFlowBox("Opening", Formatters.rupees(opening), p.silver, Modifier.weight(1f))
+                        CashFlowBox("+ Fees", Formatters.rupees(todayFees), p.purityGreen, Modifier.weight(1f))
+                        CashFlowBox("− Expense", Formatters.rupees(todayExp), p.purityRed, Modifier.weight(1f))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = p.goldBg,
+                        border = BorderStroke(1.dp, p.gold.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Expected Cash in Hand", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Text(Formatters.rupees(expected), color = p.gold, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    OutlinedTextField(value = openingStr, onValueChange = { openingStr = it }, label = { Text("Opening Cash (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = closingStr, onValueChange = { closingStr = it }, label = { Text("Actual Closing Cash (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    if (closing != null) {
+                        val variance = closing - expected
+                        Text(
+                            "Variance: ${Formatters.rupees(variance)}",
+                            color = if (variance == 0.0) p.purityGreen else p.purityAmber,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                    OutlinedTextField(value = noteStr, onValueChange = { noteStr = it }, label = { Text("Note") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { viewModel.upsertDaybook(DaybookEntity(todayKey, opening, closing, noteStr.trim(), false)) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Save Open") }
+                        Button(
+                            onClick = { viewModel.upsertDaybook(DaybookEntity(todayKey, opening, closing ?: expected, noteStr.trim(), true)) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Close Day") }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                ShareHelper.shareFile(
+                                    context,
+                                    viewModel.container.pdfGenerator.generateDaybookPdf(todayKey, opening, todayFees, todayExp, closing, noteStr, settings),
+                                    "application/pdf",
+                                    "Share Daybook PDF"
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.PictureAsPdf, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Share Daybook PDF")
                     }
                 }
             }
@@ -432,11 +783,44 @@ private fun DaybookTab(viewModel: MainViewModel) {
         item { SectionHeader("Past Daybooks") }
         items(daybooks.filter { it.dateKey != todayKey }, key = { it.dateKey }) { db ->
             AssayCard {
-                Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column { Text(db.dateKey, fontWeight = FontWeight.Bold); Text("Open ${Formatters.rupees(db.openingCash)} • Close ${db.closingCash?.let { Formatters.rupees(it) } ?: "Open"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Text(if (db.isClosed) "Closed" else "Open", color = if (db.isClosed) p.purityGreen else p.purityAmber, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text(db.dateKey, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Open ${Formatters.rupees(db.openingCash)} • Close ${db.closingCash?.let { Formatters.rupees(it) } ?: "Open"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (db.isClosed) p.purityGreenBg else p.purityAmberBg
+                    ) {
+                        Text(
+                            if (db.isClosed) "Closed" else "Open",
+                            color = if (db.isClosed) p.purityGreen else p.purityAmber,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CashFlowBox(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+    ) {
+        Column {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.labelLarge, color = color, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
