@@ -7,7 +7,7 @@ import com.chandilab.app.domain.SampleItem
 class CsvExporter {
     private fun escape(value: String): String {
         val cleaned = value.replace("\"", "\"\"")
-        return if (cleaned.contains(',') || cleaned.contains('"') || cleaned.contains('\n')) "\"$cleaned\"" else cleaned
+        return if (cleaned.contains(',') || cleaned.contains('"') || cleaned.contains('\n') || cleaned.contains('\r')) "\"$cleaned\"" else cleaned
     }
 
     fun samplesToCsv(samples: List<SampleItem>): String = buildString {

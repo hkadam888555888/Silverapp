@@ -33,7 +33,13 @@ object ShareHelper {
      * WhatsApp Business) with the caption attached. Falls back to the Android share chooser if
      * WhatsApp is not installed. Android requires the user to tap Send once inside WhatsApp.
      */
-    fun shareImageToWhatsApp(context: Context, file: File, phone: String, caption: String) {
+    fun shareImageToWhatsApp(
+        context: Context,
+        file: File,
+        phone: String,
+        caption: String,
+        mimeType: String = "image/jpeg"
+    ) {
         if (!file.exists()) return
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val digits = ContactsHelper.toWhatsAppDigits(phone)
@@ -42,7 +48,7 @@ object ShareHelper {
         val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
         for (pkg in packages) {
             val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/jpeg"
+                type = mimeType
                 setPackage(pkg)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_TEXT, caption)
@@ -52,14 +58,18 @@ object ShareHelper {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             if (intent.resolveActivity(pm) != null) {
-                context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                context.startActivity(intent)
-                return
+                try {
+                    context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(intent)
+                    return
+                } catch (_: Exception) {
+                    // Fall through to next package or generic chooser
+                }
             }
         }
 
         val fallback = Intent(Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_TEXT, caption)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -80,8 +90,12 @@ object ShareHelper {
                 }
             }
             if (intent.resolveActivity(pm) != null) {
-                context.startActivity(intent)
-                return
+                try {
+                    context.startActivity(intent)
+                    return
+                } catch (_: Exception) {
+                    // Fall through to next package or generic chooser
+                }
             }
         }
         shareText(context, text, title)

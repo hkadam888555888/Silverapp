@@ -88,6 +88,10 @@ import com.chandilab.app.domain.Formatters
 import com.chandilab.app.domain.PeriodType
 import com.chandilab.app.domain.PurityBand
 import com.chandilab.app.ui.components.AssayCard
+import com.chandilab.app.ui.components.ClayActionIconButton
+import com.chandilab.app.ui.components.ClayButton
+import com.chandilab.app.ui.components.ClayHeroBox
+import com.chandilab.app.ui.components.ClayIconBox
 import com.chandilab.app.ui.components.ConfirmDialog
 import com.chandilab.app.ui.components.CustomerAvatar
 import com.chandilab.app.ui.components.DailyBarChart
@@ -101,7 +105,11 @@ import com.chandilab.app.ui.components.OrnamentHorizontalBars
 import com.chandilab.app.ui.components.ProgressRing
 import com.chandilab.app.ui.components.SectionHeader
 import com.chandilab.app.ui.components.SingleDatePickerModal
+import com.chandilab.app.ui.components.SwipeActionRow
 import com.chandilab.app.ui.components.WeekdayHourHeatmap
+import com.chandilab.app.ui.components.clayDarken
+import com.chandilab.app.ui.components.clayLighten
+import com.chandilab.app.ui.components.claySurface
 import com.chandilab.app.ui.components.dialPhoneNumber
 import com.chandilab.app.ui.theme.LocalAssayPalette
 import com.chandilab.app.ui.viewmodel.MainViewModel
@@ -169,14 +177,33 @@ fun AnalyticsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 }
                 LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .claySurface(
+                                    cornerRadius = 18.dp,
+                                    topColor = p.cardTop,
+                                    bottomColor = p.cardBottom,
+                                    highlightColor = p.cardHighlight,
+                                    bevelBottomColor = p.cardBevelBottom,
+                                    elevation = 8.dp,
+                                    shadowAmbient = p.shadowAmbient,
+                                    shadowSpot = p.shadowSpot
+                                )
                         ) {
-                            Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Icon(Icons.Default.TrendingUp, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ClayIconBox(
+                                    icon = Icons.Default.TrendingUp,
+                                    color = Color(0xFF1572F5),
+                                    size = 38.dp,
+                                    cornerRadius = 12.dp,
+                                    iconSize = 20.dp,
+                                    elevation = 6.dp
+                                )
                                 Text(insight, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             }
                         }
@@ -378,20 +405,26 @@ fun RegisterSummaryScreen(
                     }
                 }
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    ClayHeroBox(
+                        topColor = p.heroStart,
+                        midColor = p.heroMid,
+                        bottomColor = p.heroEnd,
+                        cornerRadius = 18.dp,
+                        elevation = 10.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Column {
-                                Text("TOTALS (${rows.sumOf { it.sampleCount }} samples)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                Text("Gross ${Formatters.grams(rows.sumOf { it.grossWeightG })} • Fine ${Formatters.grams(rows.sumOf { it.fineSilverG })}", style = MaterialTheme.typography.labelSmall)
+                                Text("TOTALS (${rows.sumOf { it.sampleCount }} samples)", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("Gross ${Formatters.grams(rows.sumOf { it.grossWeightG })} · Fine ${Formatters.grams(rows.sumOf { it.fineSilverG })}", style = MaterialTheme.typography.labelSmall, color = p.heroMuted)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("Net ${Formatters.rupees(rows.sumOf { it.net })}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = p.gold)
-                                Text("Dues ${Formatters.rupees(rows.sumOf { it.dues })}", style = MaterialTheme.typography.labelSmall, color = p.purityRed)
+                                Text("Net ${Formatters.rupees(rows.sumOf { it.net })}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = p.heroGold)
+                                Text("Dues ${Formatters.rupees(rows.sumOf { it.dues })}", style = MaterialTheme.typography.labelSmall, color = p.heroNegative)
                             }
                         }
                     }
@@ -455,50 +488,69 @@ fun DuesScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             }
             if (groups.isEmpty()) item { EmptyStateView("All dues collected!", "Zero pending or partial payments.") }
             else items(groups, key = { it.customer.id }) { g ->
-                AssayCard {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            CustomerAvatar(name = g.customer.name, size = 42.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(g.customer.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${g.samples.size} pending • Oldest ${g.oldestDays}d (${g.bucket.label})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SwipeActionRow(
+                    startIcon = Icons.Default.DoneAll,
+                    startLabel = "Paid",
+                    startColor = Color(0xFF0E9F6E),
+                    onSwipeRight = { viewModel.markSamplesPaid(g.samples.map { it.id }) },
+                    endIcon = Icons.Default.Call,
+                    endLabel = "Call",
+                    endColor = Color(0xFF1572F5),
+                    onSwipeLeft = if (g.customer.phone.isNotBlank()) {
+                        { dialPhoneNumber(context, g.customer.phone) }
+                    } else null
+                ) {
+                    AssayCard {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                CustomerAvatar(name = g.customer.name, size = 44.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(g.customer.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${g.samples.size} pending · Oldest ${g.oldestDays}d (${g.bucket.label})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(Formatters.rupees(g.totalDue), style = MaterialTheme.typography.titleLarge, color = p.purityRed, fontWeight = FontWeight.Bold)
                             }
-                            Text(Formatters.rupees(g.totalDue), style = MaterialTheme.typography.titleLarge, color = p.purityRed, fontWeight = FontWeight.Bold)
-                        }
-                        Text(g.samples.joinToString(", ") { it.sample.reportNo }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Button(
-                                onClick = { viewModel.markSamplesPaid(g.samples.map { it.id }) },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.DoneAll, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Mark Paid", maxLines = 1)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    ShareHelper.shareTextToWhatsApp(
-                                        context,
-                                        g.customer.phone,
-                                        ShareHelper.buildDueReminderText(g, settings),
-                                        "Send Reminder"
-                                    )
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Chat, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("WhatsApp", maxLines = 1)
-                            }
-                            if (g.customer.phone.isNotBlank()) {
-                                IconButton(
-                                    onClick = { dialPhoneNumber(context, g.customer.phone) },
-                                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(p.purityGreenBg)
+                            Text(g.samples.joinToString(", ") { it.sample.reportNo }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ClayButton(
+                                    onClick = { viewModel.markSamplesPaid(g.samples.map { it.id }) },
+                                    color = Color(0xFF0E9F6E),
+                                    cornerRadius = 12.dp,
+                                    elevation = 6.dp,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                                 ) {
-                                    Icon(Icons.Default.Call, "Call ${g.customer.name}", tint = p.purityGreen, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.DoneAll, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Mark Paid", maxLines = 1, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        ShareHelper.shareTextToWhatsApp(
+                                            context,
+                                            g.customer.phone,
+                                            ShareHelper.buildDueReminderText(g, settings),
+                                            "Send Reminder"
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Chat, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("WhatsApp", maxLines = 1)
+                                }
+                                if (g.customer.phone.isNotBlank()) {
+                                    ClayActionIconButton(
+                                        onClick = { dialPhoneNumber(context, g.customer.phone) },
+                                        icon = Icons.Default.Call,
+                                        color = Color(0xFF0E9F6E),
+                                        contentDescription = "Call ${g.customer.name}",
+                                        size = 44.dp,
+                                        cornerRadius = 14.dp,
+                                        iconSize = 19.dp
+                                    )
                                 }
                             }
                         }
@@ -562,10 +614,16 @@ fun ExpensesScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             }
             LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
-                    Button(onClick = { editing = null; showDialog = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    ClayButton(
+                        onClick = { editing = null; showDialog = true },
+                        color = Color(0xFF1572F5),
+                        cornerRadius = 14.dp,
+                        elevation = 8.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Icon(Icons.Default.Add, null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Add Expense")
+                        Text("Add Expense", fontWeight = FontWeight.Bold)
                     }
                 }
                 item { AssayCard { Column(Modifier.padding(14.dp)) { SectionHeader("${range.label} Expense Mix"); DonutChart(slices, "Total", Formatters.rupees(filtered.sumOf { it.amount })) } } }
@@ -573,9 +631,18 @@ fun ExpensesScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 else items(filtered, key = { it.id }) { exp ->
                     AssayCard {
                         Row(Modifier.padding(12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            ClayIconBox(
+                                icon = Icons.Default.ReceiptLong,
+                                color = Color(0xFFEA6B0C),
+                                size = 38.dp,
+                                cornerRadius = 12.dp,
+                                iconSize = 19.dp,
+                                elevation = 5.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(exp.category, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(Formatters.date(exp.dateMillis) + if (exp.note.isNotBlank()) " • ${exp.note}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(Formatters.date(exp.dateMillis) + if (exp.note.isNotBlank()) " · ${exp.note}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(Formatters.rupees(exp.amount), style = MaterialTheme.typography.titleMedium, color = p.purityRed, fontWeight = FontWeight.Bold)
                             IconButton(onClick = { editing = exp; showDialog = true }) { Icon(Icons.Default.Edit, "Edit expense") }
@@ -621,9 +688,10 @@ private fun ExpenseFormDialog(initial: ExpenseEntity?, onSave: (ExpenseEntity) -
             }
         },
         confirmButton = {
+            val parsedAmount = amountStr.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
             TextButton(
-                enabled = (amountStr.toDoubleOrNull() ?: 0.0) > 0.0,
-                onClick = { onSave(ExpenseEntity(initial?.id ?: 0L, category, amountStr.toDouble(), note.trim(), dateMillis)) }
+                enabled = parsedAmount != null,
+                onClick = { parsedAmount?.let { amt -> onSave(ExpenseEntity(initial?.id ?: 0L, category, amt, note.trim(), dateMillis)) } }
             ) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
@@ -710,8 +778,14 @@ fun DaybookScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                         }
                         OutlinedTextField(value = noteStr, onValueChange = { noteStr = it }, label = { Text("Note") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { viewModel.upsertDaybook(DaybookEntity(todayKey, opening, closing, noteStr.trim(), false)) }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) { Text("Save Open") }
-                            Button(onClick = { viewModel.upsertDaybook(DaybookEntity(todayKey, opening, closing ?: expected, noteStr.trim(), true)) }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) { Text("Close Day") }
+                            OutlinedButton(onClick = { viewModel.upsertDaybook(DaybookEntity(todayKey, opening, closing, noteStr.trim(), false)) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(46.dp)) { Text("Save Open") }
+                            ClayButton(
+                                onClick = { viewModel.upsertDaybook(DaybookEntity(todayKey, opening, closing ?: expected, noteStr.trim(), true)) },
+                                color = Color(0xFF1565F5),
+                                cornerRadius = 14.dp,
+                                elevation = 8.dp,
+                                modifier = Modifier.weight(1f).height(46.dp)
+                            ) { Text("Close Day", fontWeight = FontWeight.Bold) }
                         }
                         OutlinedButton(
                             onClick = {
@@ -760,11 +834,21 @@ fun DaybookScreen(viewModel: MainViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun CashFlowBox(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    val p = LocalAssayPalette.current
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .claySurface(
+                cornerRadius = 12.dp,
+                topColor = p.wellBottom,
+                bottomColor = p.wellTop,
+                highlightColor = p.cardHighlight,
+                bevelBottomColor = p.cardBevelBottom,
+                elevation = 3.dp,
+                shadowAmbient = p.shadowAmbient,
+                shadowSpot = p.shadowSpot,
+                rimWidth = 1.dp
+            )
+            .padding(horizontal = 9.dp, vertical = 9.dp)
     ) {
         Column {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)

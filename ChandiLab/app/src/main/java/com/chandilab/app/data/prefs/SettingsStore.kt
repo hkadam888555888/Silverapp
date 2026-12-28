@@ -36,6 +36,8 @@ class SettingsStore(private val context: Context) {
         val MONTHLY_SAMPLE_TARGET = intPreferencesKey("monthly_sample_target")
         val MONTHLY_REVENUE_TARGET = doublePreferencesKey("monthly_revenue_target")
         val DARK_THEME = booleanPreferencesKey("dark_theme")
+        val HIDE_FINANCIALS = booleanPreferencesKey("hide_financials")
+        val EARCONS_ENABLED = booleanPreferencesKey("earcons_enabled")
         val PIN_ENABLED = booleanPreferencesKey("pin_enabled")
         val PIN_HASH = stringPreferencesKey("pin_hash")
         val PIN_SALT = stringPreferencesKey("pin_salt")
@@ -59,6 +61,8 @@ class SettingsStore(private val context: Context) {
             monthlySampleTarget = prefs[Keys.MONTHLY_SAMPLE_TARGET] ?: 150,
             monthlyRevenueTarget = prefs[Keys.MONTHLY_REVENUE_TARGET] ?: 25000.0,
             isDarkTheme = prefs[Keys.DARK_THEME] ?: true,
+            hideFinancials = prefs[Keys.HIDE_FINANCIALS] ?: false,
+            earconsEnabled = prefs[Keys.EARCONS_ENABLED] ?: false,
             pinEnabled = prefs[Keys.PIN_ENABLED] ?: false,
             pinHash = prefs[Keys.PIN_HASH] ?: "",
             pinSalt = prefs[Keys.PIN_SALT] ?: "",
@@ -111,6 +115,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setDarkTheme(isDark: Boolean) { context.dataStore.edit { it[Keys.DARK_THEME] = isDark } }
 
+    suspend fun setHideFinancials(hidden: Boolean) { context.dataStore.edit { it[Keys.HIDE_FINANCIALS] = hidden } }
+
+    suspend fun setEarconsEnabled(enabled: Boolean) { context.dataStore.edit { it[Keys.EARCONS_ENABLED] = enabled } }
+
     suspend fun setPin(enabled: Boolean, rawPin: String? = null) {
         context.dataStore.edit {
             if (!enabled) {
@@ -145,6 +153,8 @@ class SettingsStore(private val context: Context) {
             it[Keys.MONTHLY_SAMPLE_TARGET] = settings.monthlySampleTarget
             it[Keys.MONTHLY_REVENUE_TARGET] = settings.monthlyRevenueTarget
             it[Keys.DARK_THEME] = settings.isDarkTheme
+            it[Keys.HIDE_FINANCIALS] = settings.hideFinancials
+            it[Keys.EARCONS_ENABLED] = settings.earconsEnabled
             it[Keys.PIN_ENABLED] = settings.pinEnabled
             it[Keys.PIN_HASH] = settings.pinHash
             it[Keys.PIN_SALT] = settings.pinSalt

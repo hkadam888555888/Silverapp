@@ -16,8 +16,7 @@ object OrnamentTypes {
         "Ring",
         "Idol/Murti",
         "Coin",
-        "Utensil",
-        "Other"
+        "Utensil"
     )
 }
 
@@ -301,6 +300,8 @@ data class AppSettings(
     val monthlySampleTarget: Int = 150,
     val monthlyRevenueTarget: Double = 25000.0,
     val isDarkTheme: Boolean = true,
+    val hideFinancials: Boolean = false,
+    val earconsEnabled: Boolean = false,
     val pinEnabled: Boolean = false,
     val pinHash: String = "",
     val pinSalt: String = "",

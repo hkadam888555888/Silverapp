@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -88,8 +90,21 @@ import com.chandilab.app.domain.OrnamentTypes
 import com.chandilab.app.domain.PaymentMode
 import com.chandilab.app.domain.SampleItem
 import com.chandilab.app.ui.components.AssayCard
+import com.chandilab.app.ui.components.BullionSparkBurst
+import com.chandilab.app.ui.components.ClayButton
+import com.chandilab.app.ui.components.ClayHeroBox
+import com.chandilab.app.ui.components.ClayIconBox
+import com.chandilab.app.ui.components.ClayStepBadge
+import com.chandilab.app.ui.components.OdometerText
 import com.chandilab.app.ui.components.PurityBadge
 import com.chandilab.app.ui.components.PurityScaleBar
+import com.chandilab.app.ui.components.RadialPurityArcGauge
+import com.chandilab.app.ui.components.animatedBorderGlow
+import com.chandilab.app.ui.components.clayDarken
+import com.chandilab.app.ui.components.clayLighten
+import com.chandilab.app.ui.components.claySurface
+import com.chandilab.app.ui.components.rememberLabHaptics
+import com.chandilab.app.ui.components.specularSweep
 import com.chandilab.app.ui.theme.LocalAssayPalette
 import com.chandilab.app.ui.theme.purityBgColor
 import com.chandilab.app.ui.theme.purityColor
@@ -115,6 +130,7 @@ fun NewTestScreen(
     val settings by mainViewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = rememberLabHaptics()
     val p = LocalAssayPalette.current
 
     var showCustomerSuggestions by remember { mutableStateOf(false) }
@@ -141,6 +157,8 @@ fun NewTestScreen(
             } else {
                 viewModel.addPhotoFromCameraFile(file, isCertificate = isCert)
             }
+        } else {
+            file?.delete()
         }
         autoSendCertAfterCapture = null
     }
@@ -212,31 +230,53 @@ fun NewTestScreen(
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 4.dp, shadowElevation = 8.dp, color = MaterialTheme.colorScheme.surface) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .claySurface(
+                        cornerRadius = 22.dp,
+                        topColor = p.cardTop,
+                        bottomColor = p.cardBottom,
+                        highlightColor = p.cardHighlight,
+                        bevelBottomColor = p.cardBevelBottom,
+                        elevation = 14.dp,
+                        shadowAmbient = p.shadowAmbient,
+                        shadowSpot = p.shadowSpot,
+                        rimWidth = 1.5.dp
+                    )
+                    .padding(horizontal = 16.dp, vertical = 11.dp)
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            if (st.liveResult.purityPercent > 0) "Touch ${Formatters.purity(st.liveResult.purityPercent)}" else "Enter Sikaa test",
+                        OdometerText(
+                            text = if (st.liveResult.purityPercent > 0) "Touch ${Formatters.purity(st.liveResult.purityPercent)}" else "Enter Sikaa test",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (st.liveResult.purityPercent > 0) purityColor(st.liveResult.purityPercent) else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            "Lab keeps ${st.keptByLabStr.ifBlank { "0" }}g  •  ${Formatters.rupees(st.liveResult.retainedSilverValue)}",
+                            "Lab keeps ${st.keptByLabStr.ifBlank { "0" }}g  ·  ${Formatters.rupees(st.liveResult.retainedSilverValue)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = p.gold
                         )
                     }
-                    Button(
-                        onClick = { viewModel.save() },
+                    ClayButton(
+                        onClick = {
+                            haptics.confirm()
+                            viewModel.save()
+                        },
                         enabled = !st.isSaving,
-                        modifier = Modifier.height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 24.dp)
+                        color = Color(0xFF1572F5),
+                        cornerRadius = 15.dp,
+                        elevation = 8.dp,
+                        modifier = Modifier.height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp)
                     ) {
                         Text(if (st.editingSampleId != null) "Update" else "Save Test", fontWeight = FontWeight.Bold)
                     }
@@ -249,37 +289,71 @@ fun NewTestScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Live Sikaa Assay Preview
+            // Live Sikaa Assay Preview (3D ClayHeroBox)
             item {
                 val r = st.liveResult
-                val borderColor = if (r.purityPercent > 0) purityColor(r.purityPercent).copy(alpha = 0.55f) else p.cardBorder
-                val cardBg = if (r.purityPercent > 0) purityBgColor(r.purityPercent).copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = cardBg,
-                    border = BorderStroke(1.2.dp, borderColor),
-                    modifier = Modifier.fillMaxWidth()
+                val baseHero = when {
+                    r.purityPercent >= 92.5 -> Color(0xFF0E8F5B)
+                    r.purityPercent >= 80.0 -> Color(0xFFC77708)
+                    r.purityPercent > 0.0 -> Color(0xFFC9303E)
+                    else -> p.heroMid
+                }
+                ClayHeroBox(
+                    topColor = baseHero.clayLighten(0.18f),
+                    midColor = baseHero,
+                    bottomColor = baseHero.clayDarken(0.28f),
+                    cornerRadius = 22.dp,
+                    elevation = 12.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animatedBorderGlow(
+                            color = if (r.purityPercent > 0) baseHero.clayLighten(0.45f) else p.heroBorder,
+                            cornerRadius = 22.dp,
+                            active = r.purityPercent > 0,
+                            strokeWidth = 2.dp
+                        )
+                        .specularSweep(enabled = r.purityPercent >= 92.5, alpha = 0.14f, periodMs = 4400)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column {
-                                Text(
-                                    if (st.certificateRequested) "Certificate test" else "Test only",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (st.certificateRequested) MaterialTheme.colorScheme.primary else p.gold,
-                                    fontWeight = FontWeight.SemiBold
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                RadialPurityArcGauge(
+                                    purityPercent = r.purityPercent,
+                                    size = 78.dp,
+                                    strokeWidth = 7.dp,
+                                    darkBackdrop = true
                                 )
-                                Text(
-                                    Formatters.purity(r.purityPercent),
-                                    style = MaterialTheme.typography.headlineLarge,
-                                    color = if (r.purityPercent > 0) purityColor(r.purityPercent) else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column {
+                                    Text(
+                                        if (st.certificateRequested) "Certificate test" else "Test only",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White.copy(alpha = 0.88f),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    OdometerText(
+                                        text = Formatters.purity(r.purityPercent),
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = Color.White
+                                    )
+                                }
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("Fine Silver", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(Formatters.grams(r.fineSilverG), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Fine Silver", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f))
+                                OdometerText(
+                                    text = Formatters.grams(r.fineSilverG),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
                                 Spacer(Modifier.height(2.dp))
-                                Text("Kept value ${Formatters.rupees(r.retainedSilverValue)}", style = MaterialTheme.typography.labelSmall, color = p.gold, fontWeight = FontWeight.SemiBold)
+                                Text("Kept ${Formatters.rupees(r.retainedSilverValue)}", style = MaterialTheme.typography.labelSmall, color = p.heroGold, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         PurityScaleBar(r.purityPercent)
@@ -378,36 +452,88 @@ fun NewTestScreen(
                 AssayCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         StepHeader("2", "Ornament")
-                        ExposedDropdownMenuBox(expanded = ornamentMenuExpanded, onExpandedChange = { ornamentMenuExpanded = it }) {
+                        val allOrnamentOptions = remember(allSamples) {
+                            val seen = LinkedHashMap<String, String>()
+                            allSamples
+                                .map { it.sample.ornamentType.trim() }
+                                .filter { it.isNotEmpty() && !it.equals("Other", ignoreCase = true) }
+                                .groupingBy { it.lowercase() }
+                                .eachCount()
+                                .entries
+                                .sortedByDescending { it.value }
+                                .forEach { (key, _) ->
+                                    val display = allSamples.firstOrNull { it.sample.ornamentType.trim().equals(key, ignoreCase = true) }
+                                        ?.sample?.ornamentType?.trim().orEmpty()
+                                    if (display.isNotEmpty()) seen.putIfAbsent(key, display)
+                                }
+                            OrnamentTypes.PRESETS.forEach { preset ->
+                                seen.putIfAbsent(preset.lowercase(), preset)
+                            }
+                            seen.values.toList()
+                        }
+                        val filteredOrnamentMenu = remember(st.ornamentType, allOrnamentOptions) {
+                            val q = st.ornamentType.trim()
+                            if (q.isEmpty()) allOrnamentOptions
+                            else allOrnamentOptions.filter { it.contains(q, ignoreCase = true) }
+                        }
+                        ExposedDropdownMenuBox(
+                            expanded = ornamentMenuExpanded && filteredOrnamentMenu.isNotEmpty(),
+                            onExpandedChange = { ornamentMenuExpanded = it }
+                        ) {
                             OutlinedTextField(
                                 value = st.ornamentType,
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text("Ornament Type *") },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(ornamentMenuExpanded) },
-                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+                                onValueChange = { typed ->
+                                    viewModel.updateField { s -> s.copy(ornamentType = typed, customOrnamentType = "") }
+                                    ornamentMenuExpanded = true
+                                },
+                                label = { Text("Ornament Name *") },
+                                placeholder = { Text("Type any name (e.g. Payal, Kardhani, Coin)") },
+                                isError = st.showValidation && st.errors.ornamentType != null,
+                                supportingText = if (st.showValidation && st.errors.ornamentType != null) {
+                                    { Text(st.errors.ornamentType!!) }
+                                } else null,
+                                trailingIcon = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (st.ornamentType.isNotEmpty()) {
+                                            IconButton(onClick = {
+                                                viewModel.updateField { s -> s.copy(ornamentType = "", customOrnamentType = "") }
+                                                ornamentMenuExpanded = true
+                                            }) {
+                                                Icon(Icons.Default.Close, "Clear ornament name", modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        ExposedDropdownMenuDefaults.TrailingIcon(ornamentMenuExpanded)
+                                    }
+                                },
+                                singleLine = true,
+                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryEditable).fillMaxWidth()
                             )
-                            ExposedDropdownMenu(expanded = ornamentMenuExpanded, onDismissRequest = { ornamentMenuExpanded = false }) {
-                                OrnamentTypes.PRESETS.forEach { preset ->
+                            ExposedDropdownMenu(
+                                expanded = ornamentMenuExpanded && filteredOrnamentMenu.isNotEmpty(),
+                                onDismissRequest = { ornamentMenuExpanded = false }
+                            ) {
+                                filteredOrnamentMenu.take(12).forEach { option ->
                                     DropdownMenuItem(
-                                        text = { Text(preset) },
+                                        text = { Text(option) },
                                         onClick = {
-                                            viewModel.updateField { s -> s.copy(ornamentType = preset) }
+                                            viewModel.updateField { s -> s.copy(ornamentType = option, customOrnamentType = "") }
                                             ornamentMenuExpanded = false
                                         }
                                     )
                                 }
                             }
                         }
-                        if (st.ornamentType == "Other") {
-                            OutlinedTextField(
-                                value = st.customOrnamentType,
-                                onValueChange = { viewModel.updateField { s -> s.copy(customOrnamentType = it) } },
-                                label = { Text("Custom Ornament Type *") },
-                                isError = st.showValidation && st.errors.ornamentType != null,
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(allOrnamentOptions.take(10), key = { it.lowercase() }) { option ->
+                                FilterChip(
+                                    selected = st.ornamentType.trim().equals(option, ignoreCase = true),
+                                    onClick = {
+                                        viewModel.updateField { s -> s.copy(ornamentType = option, customOrnamentType = "") }
+                                        ornamentMenuExpanded = false
+                                    },
+                                    label = { Text(option) }
+                                )
+                            }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
@@ -424,12 +550,27 @@ fun NewTestScreen(
                             )
                             Row(
                                 modifier = Modifier
-                                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                                    .claySurface(
+                                        cornerRadius = 14.dp,
+                                        topColor = p.wellBottom,
+                                        bottomColor = p.wellTop,
+                                        highlightColor = p.cardHighlight,
+                                        bevelBottomColor = p.cardBevelBottom,
+                                        elevation = 4.dp,
+                                        shadowAmbient = p.shadowAmbient,
+                                        shadowSpot = p.shadowSpot,
+                                        rimWidth = 1.dp
+                                    )
                                     .padding(horizontal = 4.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconButton(
-                                    onClick = { if (st.pieces > 1) viewModel.updateField { s -> s.copy(pieces = s.pieces - 1) } },
+                                    onClick = {
+                                        if (st.pieces > 1) {
+                                            haptics.tick()
+                                            viewModel.updateField { s -> s.copy(pieces = s.pieces - 1) }
+                                        }
+                                    },
                                     modifier = Modifier.size(44.dp)
                                 ) { Icon(Icons.Default.Remove, "Decrease", modifier = Modifier.size(18.dp)) }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 4.dp)) {
@@ -437,7 +578,10 @@ fun NewTestScreen(
                                     Text("pcs", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 IconButton(
-                                    onClick = { viewModel.updateField { s -> s.copy(pieces = s.pieces + 1) } },
+                                    onClick = {
+                                        haptics.tick()
+                                        viewModel.updateField { s -> s.copy(pieces = s.pieces + 1) }
+                                    },
                                     modifier = Modifier.size(44.dp)
                                 ) { Icon(Icons.Default.Add, "Increase", modifier = Modifier.size(18.dp)) }
                             }
@@ -489,39 +633,60 @@ fun NewTestScreen(
                 AssayCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         StepHeader("3", "Test Type & Kept Sample")
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val testOnlySelected = !st.certificateRequested
-                            Surface(
-                                onClick = { viewModel.setCertificateRequested(false) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (testOnlySelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(
-                                    if (testOnlySelected) 1.5.dp else 1.dp,
-                                    if (testOnlySelected) MaterialTheme.colorScheme.primary else p.cardBorder
-                                ),
-                                modifier = Modifier.weight(1f)
+                            val modeBlue = Color(0xFF1572F5)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .claySurface(
+                                        cornerRadius = 16.dp,
+                                        topColor = if (testOnlySelected) modeBlue.clayLighten(0.24f) else p.wellBottom,
+                                        bottomColor = if (testOnlySelected) modeBlue.clayDarken(0.22f) else p.wellTop,
+                                        highlightColor = if (testOnlySelected) Color.White.copy(alpha = 0.58f) else p.cardHighlight,
+                                        bevelBottomColor = if (testOnlySelected) modeBlue.clayDarken(0.45f) else p.cardBevelBottom,
+                                        elevation = if (testOnlySelected) 8.dp else 3.dp,
+                                        shadowAmbient = if (testOnlySelected) modeBlue.copy(alpha = 0.35f) else p.shadowAmbient,
+                                        shadowSpot = if (testOnlySelected) modeBlue.copy(alpha = 0.50f) else p.shadowSpot
+                                    )
+                                    .clickable {
+                                        haptics.tick()
+                                        viewModel.setCertificateRequested(false)
+                                    }
+                                    .padding(12.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Test Only", fontWeight = FontWeight.Bold, color = if (testOnlySelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
-                                    Text("Keep 2.5–3.0 g", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Test Only", fontWeight = FontWeight.Bold, color = if (testOnlySelected) Color.White else MaterialTheme.colorScheme.onSurface)
+                                    Text("Keep 2.5–3.0 g", style = MaterialTheme.typography.labelSmall, color = if (testOnlySelected) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            Surface(
-                                onClick = { viewModel.setCertificateRequested(true) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (!testOnlySelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(
-                                    if (!testOnlySelected) 1.5.dp else 1.dp,
-                                    if (!testOnlySelected) MaterialTheme.colorScheme.primary else p.cardBorder
-                                ),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Icon(Icons.Default.Verified, null, modifier = Modifier.size(14.dp), tint = if (!testOnlySelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("Certificate", fontWeight = FontWeight.Bold, color = if (!testOnlySelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .claySurface(
+                                        cornerRadius = 16.dp,
+                                        topColor = if (!testOnlySelected) modeBlue.clayLighten(0.24f) else p.wellBottom,
+                                        bottomColor = if (!testOnlySelected) modeBlue.clayDarken(0.22f) else p.wellTop,
+                                        highlightColor = if (!testOnlySelected) Color.White.copy(alpha = 0.58f) else p.cardHighlight,
+                                        bevelBottomColor = if (!testOnlySelected) modeBlue.clayDarken(0.45f) else p.cardBevelBottom,
+                                        elevation = if (!testOnlySelected) 8.dp else 3.dp,
+                                        shadowAmbient = if (!testOnlySelected) modeBlue.copy(alpha = 0.35f) else p.shadowAmbient,
+                                        shadowSpot = if (!testOnlySelected) modeBlue.copy(alpha = 0.50f) else p.shadowSpot
+                                    )
+                                    .clickable {
+                                        haptics.tick()
+                                        viewModel.setCertificateRequested(true)
                                     }
-                                    Text("Keep 4.5–5.0 g", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    .padding(12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Icon(Icons.Default.Verified, null, modifier = Modifier.size(14.dp), tint = if (!testOnlySelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("Certificate", fontWeight = FontWeight.Bold, color = if (!testOnlySelected) Color.White else MaterialTheme.colorScheme.onSurface)
+                                    }
+                                    Text("Keep 4.5–5.0 g", style = MaterialTheme.typography.labelSmall, color = if (!testOnlySelected) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -623,15 +788,17 @@ fun NewTestScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         StepHeader("5", "Certificate & Photos")
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
+                            ClayButton(
                                 onClick = { launchCamera(isCertificate = true) },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                                color = Color(0xFF1572F5),
+                                cornerRadius = 14.dp,
+                                elevation = 7.dp,
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Icon(Icons.Default.CameraAlt, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Certificate Photo", style = MaterialTheme.typography.labelLarge)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Certificate Photo", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = { certPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -790,12 +957,24 @@ fun NewTestScreen(
         val existingCertFile = savedItem?.certificateImages?.lastOrNull()?.filePath?.let(::File)?.takeIf { it.exists() }
         AlertDialog(
             onDismissRequest = onDone,
-            icon = { Icon(Icons.Default.CheckCircle, null, tint = p.purityGreen, modifier = Modifier.size(36.dp)) },
-            title = { Text("Saved • ${savedItem?.sample?.reportNo ?: ""}", fontWeight = FontWeight.Bold) },
+            icon = {
+                Box(contentAlignment = Alignment.Center) {
+                    BullionSparkBurst(triggerKey = savedId.toInt().coerceAtLeast(1), color = Color(0xFF10B981), size = 92.dp)
+                    ClayIconBox(
+                        icon = Icons.Default.CheckCircle,
+                        color = Color(0xFF0E9F6E),
+                        size = 54.dp,
+                        cornerRadius = 18.dp,
+                        iconSize = 28.dp,
+                        elevation = 10.dp
+                    )
+                }
+            },
+            title = { Text("Saved · ${savedItem?.sample?.reportNo ?: ""}", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Touch: ${Formatters.purity(st.liveResult.purityPercent)}  •  Fine: ${Formatters.grams(st.liveResult.fineSilverG)}",
+                        "Touch: ${Formatters.purity(st.liveResult.purityPercent)}  ·  Fine: ${Formatters.grams(st.liveResult.fineSilverG)}",
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
@@ -804,7 +983,7 @@ fun NewTestScreen(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(Modifier.height(4.dp))
-                    Button(
+                    ClayButton(
                         onClick = {
                             if (savedItem != null) {
                                 if (existingCertFile != null) {
@@ -819,12 +998,13 @@ fun NewTestScreen(
                                 }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        color = Color(0xFF0E9F6E),
+                        cornerRadius = 14.dp,
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
                         Icon(if (existingCertFile != null) Icons.AutoMirrored.Filled.Chat else Icons.Default.CameraAlt, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (existingCertFile != null) "Send Certificate on WhatsApp" else "Capture & Send Certificate")
+                        Text(if (existingCertFile != null) "Send Certificate on WhatsApp" else "Capture & Send Certificate", fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = {
@@ -856,12 +1036,15 @@ fun NewTestScreen(
 
 @Composable
 private fun StepHeader(step: String, title: String) {
-    Text(
-        "0$step. $title",
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface
-    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ClayStepBadge(step = step)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
 }
 
 private fun filterDecimal(input: String): String {

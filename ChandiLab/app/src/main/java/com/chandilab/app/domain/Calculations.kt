@@ -6,34 +6,46 @@ import kotlin.math.max
 
 object Calculations {
 
+    fun parseFiniteDouble(value: String): Double? =
+        value.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+
     /**
      * Single lab method: Touch = (Sikaa * TestWeight) / ChemicalReading
      */
     fun touchFromSikaa(sikaa: Double, testWeightG: Double, chemicalReading: Double): Double {
+        if (!sikaa.isFinite() || !testWeightG.isFinite() || !chemicalReading.isFinite()) return 0.0
         if (sikaa <= 0.0 || testWeightG <= 0.0 || chemicalReading <= 0.0) return 0.0
-        return (sikaa * testWeightG) / chemicalReading
+        val result = (sikaa * testWeightG) / chemicalReading
+        return if (result.isFinite() && result > 0.0) result else 0.0
     }
 
     fun fineSilverG(grossWeightG: Double, purityPercent: Double): Double {
+        if (!grossWeightG.isFinite() || !purityPercent.isFinite()) return 0.0
         if (grossWeightG <= 0.0 || purityPercent <= 0.0) return 0.0
         return grossWeightG * purityPercent / 100.0
     }
 
     fun fineSilverInSampleG(sampleTakenG: Double, purityPercent: Double): Double {
+        if (!sampleTakenG.isFinite() || !purityPercent.isFinite()) return 0.0
         if (sampleTakenG <= 0.0 || purityPercent <= 0.0) return 0.0
         return sampleTakenG * purityPercent / 100.0
     }
 
-    fun returnedToCustomerG(grossWeightG: Double, keptByLabG: Double): Double =
-        max(0.0, grossWeightG - keptByLabG)
+    fun returnedToCustomerG(grossWeightG: Double, keptByLabG: Double): Double {
+        if (!grossWeightG.isFinite() || !keptByLabG.isFinite()) return 0.0
+        return max(0.0, grossWeightG - keptByLabG)
+    }
 
     fun retainedSilverValue(keptByLabG: Double, purityPercent: Double, silverRatePerGram: Double): Double {
+        if (!keptByLabG.isFinite() || !purityPercent.isFinite() || !silverRatePerGram.isFinite()) return 0.0
         if (keptByLabG <= 0.0 || purityPercent <= 0.0 || silverRatePerGram <= 0.0) return 0.0
         return keptByLabG * (purityPercent / 100.0) * silverRatePerGram
     }
 
-    fun amountDue(testingFee: Double, amountPaid: Double): Double =
-        max(0.0, testingFee - amountPaid)
+    fun amountDue(testingFee: Double, amountPaid: Double): Double {
+        if (!testingFee.isFinite() || !amountPaid.isFinite()) return 0.0
+        return max(0.0, testingFee - amountPaid)
+    }
 
     fun weightedAvgPurity(samples: List<SampleItem>): Double {
         val totalGross = samples.sumOf { it.sample.grossWeightG }
@@ -76,17 +88,17 @@ object Calculations {
         amountPaidStr: String,
         silverRatePerGram: Double
     ): Pair<ValidationErrors, LiveCalculationResult> {
-        val gross = grossWeightStr.toDoubleOrNull()
-        val sampleTaken = if (sampleTakenStr.isBlank()) 0.0 else sampleTakenStr.toDoubleOrNull()
-        val keptByLab = if (keptByLabStr.isBlank()) 0.0 else keptByLabStr.toDoubleOrNull()
-        val sikaa = sikaaStr.toDoubleOrNull()
-        val testWeight = testWeightStr.toDoubleOrNull()
-        val chemReading = chemicalReadingStr.toDoubleOrNull()
-        val fee = if (testingFeeStr.isBlank()) 0.0 else testingFeeStr.toDoubleOrNull()
-        val paid = if (amountPaidStr.isBlank()) 0.0 else amountPaidStr.toDoubleOrNull()
+        val gross = parseFiniteDouble(grossWeightStr)
+        val sampleTaken = if (sampleTakenStr.isBlank()) 0.0 else parseFiniteDouble(sampleTakenStr)
+        val keptByLab = if (keptByLabStr.isBlank()) 0.0 else parseFiniteDouble(keptByLabStr)
+        val sikaa = parseFiniteDouble(sikaaStr)
+        val testWeight = parseFiniteDouble(testWeightStr)
+        val chemReading = parseFiniteDouble(chemicalReadingStr)
+        val fee = if (testingFeeStr.isBlank()) 0.0 else parseFiniteDouble(testingFeeStr)
+        val paid = if (amountPaidStr.isBlank()) 0.0 else parseFiniteDouble(amountPaidStr)
 
         val customerErr = if (customerName.trim().isEmpty()) "Enter customer name" else null
-        val ornamentErr = if (ornamentType.trim().isEmpty()) "Select or enter ornament type" else null
+        val ornamentErr = if (ornamentType.trim().isEmpty()) "Enter ornament name" else null
         val piecesErr = if (pieces < 1) "At least 1 piece required" else null
 
         val grossErr = when {
@@ -127,9 +139,15 @@ object Calculations {
             touchFromSikaa(sikaa, testWeight, chemReading)
         } else 0.0
 
-        val purityErr = if (rawTouch > 100.0) {
-            "Touch ${Formatters.purity(rawTouch)} exceeds 100% — check inputs"
-        } else null
+        val rawProductFinite = if (sikaa != null && testWeight != null && chemReading != null &&
+            sikaa > 0.0 && testWeight > 0.0 && chemReading > 0.0
+        ) ((sikaa * testWeight) / chemReading).isFinite() else true
+
+        val purityErr = when {
+            !rawProductFinite -> "Touch reading overflow — check chemical reading"
+            rawTouch > 100.0 -> "Touch ${Formatters.purity(rawTouch)} exceeds 100% — check inputs"
+            else -> null
+        }
 
         val feeErr = if (fee == null || fee < 0.0) "Invalid fee" else null
         val paidErr = when {

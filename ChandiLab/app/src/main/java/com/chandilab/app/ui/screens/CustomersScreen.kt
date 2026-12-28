@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,12 +62,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chandilab.app.data.db.CustomerEntity
 import com.chandilab.app.domain.Formatters
 import com.chandilab.app.ui.components.AssayCard
+import com.chandilab.app.ui.components.ClayActionIconButton
+import com.chandilab.app.ui.components.ClayButton
 import com.chandilab.app.ui.components.ConfirmDialog
 import com.chandilab.app.ui.components.CustomerAvatar
 import com.chandilab.app.ui.components.EmptyStateView
 import com.chandilab.app.ui.components.KpiTile
 import com.chandilab.app.ui.components.SectionHeader
 import com.chandilab.app.ui.components.dialPhoneNumber
+import com.chandilab.app.ui.components.rememberLabHaptics
 import com.chandilab.app.ui.theme.LocalAssayPalette
 import com.chandilab.app.ui.viewmodel.MainViewModel
 import com.chandilab.app.util.ShareHelper
@@ -82,6 +86,7 @@ private enum class CustomerSort(val label: String) {
 fun CustomersScreen(viewModel: MainViewModel, onCustomerClick: (Long) -> Unit) {
     val summaries by viewModel.customerSummaries.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val haptics = rememberLabHaptics()
     var query by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(CustomerSort.AZ) }
     val p = LocalAssayPalette.current
@@ -164,7 +169,7 @@ fun CustomersScreen(viewModel: MainViewModel, onCustomerClick: (Long) -> Unit) {
             )
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp),
+                contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 112.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(filtered, key = { it.customer.id }) { cs ->
@@ -215,16 +220,19 @@ fun CustomersScreen(viewModel: MainViewModel, onCustomerClick: (Long) -> Unit) {
                                 }
                             }
                             if (cs.customer.phone.isNotBlank()) {
-                                Spacer(Modifier.width(6.dp))
-                                IconButton(
-                                    onClick = { dialPhoneNumber(context, cs.customer.phone) },
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(p.purityGreenBg)
-                                ) {
-                                    Icon(Icons.Default.Call, "Call ${cs.customer.name}", tint = p.purityGreen, modifier = Modifier.size(20.dp))
-                                }
+                                Spacer(Modifier.width(8.dp))
+                                ClayActionIconButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        dialPhoneNumber(context, cs.customer.phone)
+                                    },
+                                    icon = Icons.Default.Call,
+                                    color = Color(0xFF0E9F6E),
+                                    contentDescription = "Call ${cs.customer.name}",
+                                    size = 44.dp,
+                                    cornerRadius = 14.dp,
+                                    iconSize = 20.dp
+                                )
                             }
                         }
                     }
@@ -336,24 +344,30 @@ fun CustomerDetailScreen(
                         if (summary.customer.notes.isNotBlank()) {
                             Text(summary.customer.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ClayButton(
                                 onClick = onNewTest,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
+                                color = Color(0xFF1572F5),
+                                cornerRadius = 14.dp,
+                                elevation = 7.dp,
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                             ) {
                                 Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("New Test")
+                                Text("New Test", fontWeight = FontWeight.Bold)
                             }
                             if (summary.customer.phone.isNotBlank()) {
-                                OutlinedButton(
+                                ClayActionIconButton(
                                     onClick = { dialPhoneNumber(context, summary.customer.phone) },
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Icon(Icons.Default.Call, null, tint = p.purityGreen, modifier = Modifier.size(18.dp))
-                                }
-                                OutlinedButton(
+                                    icon = Icons.Default.Call,
+                                    color = Color(0xFF0E9F6E),
+                                    contentDescription = "Call ${summary.customer.name}",
+                                    size = 46.dp,
+                                    cornerRadius = 14.dp,
+                                    iconSize = 20.dp
+                                )
+                                ClayActionIconButton(
                                     onClick = {
                                         ShareHelper.shareTextToWhatsApp(
                                             context,
@@ -362,10 +376,13 @@ fun CustomerDetailScreen(
                                             "Message on WhatsApp"
                                         )
                                     },
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.Chat, null, tint = p.purityGreen, modifier = Modifier.size(18.dp))
-                                }
+                                    icon = Icons.AutoMirrored.Filled.Chat,
+                                    color = Color(0xFF16A34A),
+                                    contentDescription = "Message ${summary.customer.name} on WhatsApp",
+                                    size = 46.dp,
+                                    cornerRadius = 14.dp,
+                                    iconSize = 20.dp
+                                )
                             }
                         }
                     }

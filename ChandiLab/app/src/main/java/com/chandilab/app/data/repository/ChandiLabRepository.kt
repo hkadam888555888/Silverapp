@@ -172,46 +172,62 @@ class ChandiLabRepository(
 
     suspend fun deleteImage(image: SampleImageEntity) = db.withTransaction {
         imageDao.deleteById(image.id)
-        if (image.isCover) imageDao.getForSample(image.sampleId).firstOrNull()?.let { imageDao.setCoverImage(it.id) }
+        if (image.isCover) {
+            val remaining = imageDao.getForSample(image.sampleId)
+            val nextCover = remaining.firstOrNull { !it.isCertificate } ?: remaining.firstOrNull()
+            nextCover?.let { imageDao.setCoverImage(it.id) }
+        }
     }
 
     suspend fun markSamplesPaid(ids: List<Long>) {
-        if (ids.isNotEmpty()) sampleDao.markPaidByIds(ids)
+        if (ids.isEmpty()) return
+        db.withTransaction {
+            // SQLite limits bind parameters to 999 per query; chunk large bulk selections
+            ids.distinct().chunked(500).forEach { chunk ->
+                sampleDao.markPaidByIds(chunk)
+            }
+        }
     }
 
     suspend fun deleteSamplesWithBackup(ids: List<Long>): Pair<List<SampleEntity>, List<SampleImageEntity>> {
         val backupSamples = mutableListOf<SampleEntity>()
         val backupImages = mutableListOf<SampleImageEntity>()
+        val uniqueIds = ids.distinct()
+        if (uniqueIds.isEmpty()) return backupSamples to backupImages
         db.withTransaction {
-            ids.forEach { id ->
+            uniqueIds.forEach { id ->
                 sampleDao.getById(id)?.let { backupSamples.add(it) }
                 backupImages.addAll(imageDao.getForSample(id))
             }
-            sampleDao.deleteByIds(ids)
+            // SQLite limits bind parameters to 999 per query; chunk large bulk deletes
+            uniqueIds.chunked(500).forEach { chunk ->
+                sampleDao.deleteByIds(chunk)
+            }
         }
         return backupSamples to backupImages
     }
 
     suspend fun restoreSamples(samples: List<SampleEntity>, images: List<SampleImageEntity>) = db.withTransaction {
-        sampleDao.insertAll(samples)
-        imageDao.insertAll(images)
+        samples.chunked(500).forEach { sampleDao.insertAll(it) }
+        images.chunked(500).forEach { imageDao.insertAll(it) }
     }
 
     suspend fun updateCustomer(customer: CustomerEntity) = customerDao.update(customer)
 
-    suspend fun deleteCustomerWithBackup(customer: CustomerEntity): Triple<CustomerEntity, List<SampleEntity>, List<SampleImageEntity>> {
-        val samples = sampleDao.getByCustomerId(customer.id)
-        val images = mutableListOf<SampleImageEntity>()
-        samples.forEach { images.addAll(imageDao.getForSample(it.id)) }
-        customerDao.delete(customer)
-        return Triple(customer, samples, images)
-    }
+    suspend fun deleteCustomerWithBackup(customer: CustomerEntity): Triple<CustomerEntity, List<SampleEntity>, List<SampleImageEntity>> =
+        db.withTransaction {
+            val samples = sampleDao.getByCustomerId(customer.id)
+            val images = mutableListOf<SampleImageEntity>()
+            samples.forEach { images.addAll(imageDao.getForSample(it.id)) }
+            customerDao.delete(customer)
+            Triple(customer, samples, images)
+        }
 
     suspend fun restoreCustomerBundle(customer: CustomerEntity, samples: List<SampleEntity>, images: List<SampleImageEntity>) =
         db.withTransaction {
             customerDao.insert(customer)
-            sampleDao.insertAll(samples)
-            imageDao.insertAll(images)
+            samples.chunked(500).forEach { sampleDao.insertAll(it) }
+            images.chunked(500).forEach { imageDao.insertAll(it) }
         }
 
     suspend fun upsertExpense(expense: ExpenseEntity): Long =

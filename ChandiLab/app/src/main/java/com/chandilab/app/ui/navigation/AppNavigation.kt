@@ -1,9 +1,32 @@
 package com.chandilab.app.ui.navigation
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
@@ -12,11 +35,8 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -28,10 +48,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,6 +69,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.chandilab.app.AppContainer
+import com.chandilab.app.ui.components.ClayButton
+import com.chandilab.app.ui.components.ClayRadii
+import com.chandilab.app.ui.components.ProgressiveEdgeHaze
+import com.chandilab.app.ui.components.claySurface
+import com.chandilab.app.ui.components.rememberLabAudio
+import com.chandilab.app.ui.components.rememberLabHaptics
 import com.chandilab.app.ui.screens.AnalyticsScreen
 import com.chandilab.app.ui.screens.CustomerDetailScreen
 import com.chandilab.app.ui.screens.CustomersScreen
@@ -59,6 +89,7 @@ import com.chandilab.app.ui.screens.RecordsScreen
 import com.chandilab.app.ui.screens.RegisterSummaryScreen
 import com.chandilab.app.ui.screens.SampleDetailScreen
 import com.chandilab.app.ui.screens.SettingsScreen
+import com.chandilab.app.ui.theme.LocalAssayPalette
 import com.chandilab.app.ui.viewmodel.MainViewModel
 import com.chandilab.app.ui.viewmodel.NewTestViewModel
 import kotlinx.coroutines.launch
@@ -91,9 +122,11 @@ fun AppNavigation(mainViewModel: MainViewModel, container: AppContainer) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLabHaptics()
+    val audio = rememberLabAudio()
     val dueGroups by mainViewModel.dueGroups.collectAsStateWithLifecycle()
     val dueCustomerCount = dueGroups.size
+    val p = LocalAssayPalette.current
 
     LaunchedEffect(Unit) { mainViewModel.toastMessage.collect { snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short) } }
     LaunchedEffect(Unit) {
@@ -119,51 +152,166 @@ fun AppNavigation(mainViewModel: MainViewModel, container: AppContainer) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (showChrome) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                bottomTabs.forEach { tab ->
-                    NavigationBarItem(
-                        selected = curRoute.startsWith(tab.matchPrefix),
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            navController.navigate(tab.route) {
-                                popUpTo(Screen.Home.route) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = {
-                            if (tab.matchPrefix == "menu" && dueCustomerCount > 0) {
-                                BadgedBox(badge = { Badge { Text("$dueCustomerCount") } }) {
-                                    Icon(tab.icon, tab.label)
-                                }
-                            } else {
-                                Icon(tab.icon, tab.label)
-                            }
-                        },
-                        label = { Text(tab.label, maxLines = 1) }
+            if (showChrome) {
+                val activeIdx = bottomTabs.indexOfFirst { curRoute.startsWith(it.matchPrefix) }.coerceAtLeast(0)
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // Progressive multi-stop edge haze so scrolled rows dissolve behind the dock
+                    ProgressiveEdgeHaze(
+                        isTop = false,
+                        surfaceColor = MaterialTheme.colorScheme.background,
+                        height = 92.dp,
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .claySurface(
+                                    cornerRadius = ClayRadii.DockOuter,
+                                    topColor = p.cardTop.copy(alpha = 0.96f),
+                                    bottomColor = p.cardBottom.copy(alpha = 0.96f),
+                                    highlightColor = p.cardHighlight,
+                                    bevelBottomColor = p.cardBevelBottom,
+                                    elevation = 16.dp,
+                                    shadowAmbient = p.shadowAmbient,
+                                    shadowSpot = p.shadowSpot,
+                                    rimWidth = 1.6.dp
+                                )
+                                .padding(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            val tabSlotWidth = maxWidth / bottomTabs.size
+                            val pillOffset by animateDpAsState(
+                                targetValue = tabSlotWidth * activeIdx,
+                                animationSpec = spring(dampingRatio = 0.66f, stiffness = Spring.StiffnessMediumLow),
+                                label = "dock_spring_pill"
+                            )
+
+                            // Spring-sliding glowing cobalt squircle capsule
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(pillOffset.roundToPx(), 0) }
+                                    .width(tabSlotWidth)
+                                    .padding(horizontal = 12.dp)
+                                    .height(34.dp)
+                                    .claySurface(
+                                        cornerRadius = ClayRadii.DockInner - 4.dp,
+                                        topColor = p.clayBlueTop,
+                                        bottomColor = p.clayBlueBottom,
+                                        highlightColor = Color.White.copy(alpha = 0.62f),
+                                        bevelBottomColor = p.clayBlueBottom.copy(alpha = 0.72f),
+                                        elevation = 6.dp,
+                                        shadowAmbient = p.clayBlueBottom.copy(alpha = 0.35f),
+                                        shadowSpot = p.clayBlueBottom.copy(alpha = 0.55f),
+                                        rimWidth = 1.2.dp
+                                    )
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                bottomTabs.forEach { tab ->
+                                    val isSelected = curRoute.startsWith(tab.matchPrefix)
+                                    val interactionSource = remember { MutableInteractionSource() }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable(
+                                                interactionSource = interactionSource,
+                                                indication = null,
+                                                role = Role.Tab,
+                                                onClick = {
+                                                    haptics.tick()
+                                                    audio.navTick()
+                                                    navController.navigate(tab.route) {
+                                                        popUpTo(Screen.Home.route) { saveState = true }
+                                                        launchSingleTop = true
+                                                        restoreState = true
+                                                    }
+                                                }
+                                            ),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        val iconContent: @Composable () -> Unit = {
+                                            Box(
+                                                modifier = Modifier.size(width = 50.dp, height = 34.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    tab.icon,
+                                                    tab.label,
+                                                    tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(if (isSelected) 20.dp else 22.dp)
+                                                )
+                                            }
+                                        }
+                                        if (tab.matchPrefix == "menu" && dueCustomerCount > 0) {
+                                            BadgedBox(badge = { Badge { Text("$dueCustomerCount") } }) {
+                                                iconContent()
+                                            }
+                                        } else {
+                                            iconContent()
+                                        }
+                                        Text(
+                                            tab.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },
         floatingActionButton = {
-            if (showFab) ExtendedFloatingActionButton(
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    navController.navigate(Screen.NewTest.create())
-                },
-                icon = { Icon(Icons.Default.Add, null) },
-                text = { Text("New Test") },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+            if (showFab) {
+                ClayButton(
+                    onClick = {
+                        haptics.confirm()
+                        audio.click()
+                        navController.navigate(Screen.NewTest.create())
+                    },
+                    color = Color(0xFF1572F5),
+                    contentColor = Color.White,
+                    cornerRadius = 18.dp,
+                    elevation = 14.dp,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                    modifier = Modifier.height(54.dp)
+                ) {
+                    Icon(Icons.Default.Add, null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("New Test", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     ) { padding ->
         NavHost(
             navController = navController,
             startDestination = Screen.Home.route,
             modifier = Modifier.padding(padding),
-            enterTransition = { fadeIn(animationSpec = tween(180)) },
-            exitTransition = { fadeOut(animationSpec = tween(140)) }
+            enterTransition = {
+                fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
+            },
+            exitTransition = {
+                fadeOut(tween(160)) + scaleOut(targetScale = 0.97f, animationSpec = tween(160))
+            },
+            popEnterTransition = {
+                fadeIn(tween(200)) + slideInHorizontally(tween(240)) { -it / 10 } + scaleIn(initialScale = 0.96f, animationSpec = tween(220))
+            },
+            popExitTransition = {
+                fadeOut(tween(180)) + slideOutHorizontally(tween(240)) { it / 8 } + scaleOut(targetScale = 0.95f, animationSpec = tween(200))
+            }
         ) {
             composable(Screen.Home.route) {
                 HomeScreen(

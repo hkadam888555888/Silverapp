@@ -10,7 +10,6 @@ import com.chandilab.app.data.repository.PendingImageDraft
 import com.chandilab.app.domain.Calculations
 import com.chandilab.app.domain.Formatters
 import com.chandilab.app.domain.LiveCalculationResult
-import com.chandilab.app.domain.OrnamentTypes
 import com.chandilab.app.domain.PaymentMode
 import com.chandilab.app.domain.ReferenceHint
 import com.chandilab.app.domain.SampleItem
@@ -56,7 +55,7 @@ data class NewTestUiState(
     val savedSampleId: Long? = null
 ) {
     val effectiveOrnamentType: String
-        get() = if (ornamentType == "Other") customOrnamentType.trim() else ornamentType
+        get() = ornamentType.trim()
 
     val latestCertificateImage: PendingImageDraft?
         get() = images.lastOrNull { it.isCertificate }
@@ -119,7 +118,6 @@ class NewTestViewModel(
     ) {
         val found = allSamplesCache.firstOrNull { it.id == id } ?: return
         val s = found.sample
-        val isCustom = !OrnamentTypes.PRESETS.contains(s.ornamentType)
         val testWt = s.beforeTestWeightG.takeIf { it > 0.0 } ?: s.sampleTakenG.takeIf { it > 0.0 } ?: 1.0
         _state.value = NewTestUiState(
             editingSampleId = if (isDuplicate) null else s.id,
@@ -128,8 +126,8 @@ class NewTestViewModel(
             customerName = found.customer.name,
             customerPhone = found.customer.phone,
             customerVillage = found.customer.village,
-            ornamentType = if (isCustom) "Other" else s.ornamentType,
-            customOrnamentType = if (isCustom) s.ornamentType else "",
+            ornamentType = s.ornamentType.trim(),
+            customOrnamentType = "",
             description = s.description,
             pieces = s.pieces,
             grossWeightStr = Formatters.gramsPlain(s.grossWeightG),
@@ -156,12 +154,15 @@ class NewTestViewModel(
     }
 
     private fun restoreFromSavedState(silverRate: Double, defaultTestOnlyG: Double, defaultWithCertG: Double) {
+        val rawOrnament = savedStateHandle.get<String>("ornamentType") ?: "Anklet/Payal"
+        val legacyCustom = savedStateHandle.get<String>("customOrnamentType") ?: ""
+        val resolvedOrnament = if (rawOrnament == "Other" && legacyCustom.isNotBlank()) legacyCustom else rawOrnament
         _state.value = _state.value.copy(
             customerName = savedStateHandle["customerName"] ?: "",
             customerPhone = savedStateHandle["customerPhone"] ?: "",
             customerVillage = savedStateHandle["customerVillage"] ?: "",
-            ornamentType = savedStateHandle["ornamentType"] ?: "Anklet/Payal",
-            customOrnamentType = savedStateHandle["customOrnamentType"] ?: "",
+            ornamentType = resolvedOrnament,
+            customOrnamentType = "",
             description = savedStateHandle["description"] ?: "",
             pieces = savedStateHandle["pieces"] ?: 1,
             grossWeightStr = savedStateHandle["grossWeightStr"] ?: "",
@@ -244,12 +245,11 @@ class NewTestViewModel(
 
     fun reuseReferenceSample(item: SampleItem) {
         val s = item.sample
-        val isCustom = !OrnamentTypes.PRESETS.contains(s.ornamentType)
         val testWt = s.beforeTestWeightG.takeIf { it > 0.0 } ?: s.sampleTakenG.takeIf { it > 0.0 } ?: 1.0
         updateField { st ->
             st.copy(
-                ornamentType = if (isCustom) "Other" else s.ornamentType,
-                customOrnamentType = if (isCustom) s.ornamentType else "",
+                ornamentType = s.ornamentType.trim(),
+                customOrnamentType = "",
                 description = s.description,
                 pieces = s.pieces,
                 grossWeightStr = Formatters.gramsPlain(s.grossWeightG),

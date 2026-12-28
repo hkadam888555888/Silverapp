@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,7 +22,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
@@ -41,7 +44,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -68,19 +71,27 @@ import com.chandilab.app.domain.SortOption
 import com.chandilab.app.ui.components.ConfirmDialog
 import com.chandilab.app.ui.components.DateRangePickerModal
 import com.chandilab.app.ui.components.EmptyStateView
+import com.chandilab.app.ui.components.SwipeActionRow
+import com.chandilab.app.ui.components.claySurface
+import com.chandilab.app.ui.components.dialPhoneNumber
+import com.chandilab.app.ui.components.rememberLabHaptics
 import com.chandilab.app.ui.theme.LocalAssayPalette
 import com.chandilab.app.ui.viewmodel.MainViewModel
+import com.chandilab.app.util.ShareHelper
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RecordsScreen(viewModel: MainViewModel, onSampleClick: (Long) -> Unit) {
     val samples by viewModel.filteredSamples.collectAsStateWithLifecycle()
+    val allSamples by viewModel.allSamples.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val filter by viewModel.recordsFilter.collectAsStateWithLifecycle()
     val savedViews by viewModel.savedViews.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val labHaptics = rememberLabHaptics()
     val p = LocalAssayPalette.current
 
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -192,11 +203,19 @@ fun RecordsScreen(viewModel: MainViewModel, onSampleClick: (Long) -> Unit) {
                     }
                 }
                 Text("Ornament Type", style = MaterialTheme.typography.labelLarge, color = p.silver)
+                val ornamentFilterOptions = remember(allSamples) {
+                    val seen = LinkedHashMap<String, String>()
+                    allSamples.map { it.sample.ornamentType.trim() }
+                        .filter { it.isNotEmpty() }
+                        .forEach { seen.putIfAbsent(it.lowercase(), it) }
+                    OrnamentTypes.PRESETS.forEach { seen.putIfAbsent(it.lowercase(), it) }
+                    seen.values.toList()
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OrnamentTypes.PRESETS.filter { it != "Other" }.forEach { orn ->
+                    ornamentFilterOptions.forEach { orn ->
                         FilterChip(
-                            selected = filter.ornamentType == orn,
-                            onClick = { viewModel.updateFilter { it.copy(ornamentType = if (it.ornamentType == orn) null else orn) } },
+                            selected = filter.ornamentType?.equals(orn, ignoreCase = true) == true,
+                            onClick = { viewModel.updateFilter { it.copy(ornamentType = if (it.ornamentType?.equals(orn, ignoreCase = true) == true) null else orn) } },
                             label = { Text(orn) }
                         )
                     }
@@ -219,15 +238,30 @@ fun RecordsScreen(viewModel: MainViewModel, onSampleClick: (Long) -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (selectedIds.isNotEmpty()) {
-            Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .claySurface(
+                        cornerRadius = 18.dp,
+                        topColor = p.clayBlueTop,
+                        bottomColor = p.clayBlueBottom,
+                        highlightColor = Color.White.copy(alpha = 0.55f),
+                        bevelBottomColor = p.clayBlueBottom.copy(alpha = 0.72f),
+                        elevation = 10.dp,
+                        shadowAmbient = p.clayBlueBottom.copy(alpha = 0.35f),
+                        shadowSpot = p.clayBlueBottom.copy(alpha = 0.55f)
+                    )
+            ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { selectedIds.clear() }) { Icon(Icons.Default.Close, "Cancel selection") }
+                    IconButton(onClick = { selectedIds.clear() }) { Icon(Icons.Default.Close, "Cancel selection", tint = Color.White) }
                     Text(
                         "${selectedIds.size} selected",
                         style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
@@ -239,15 +273,15 @@ fun RecordsScreen(viewModel: MainViewModel, onSampleClick: (Long) -> Unit) {
                             selectedIds.clear()
                             selectedIds.addAll(allIds)
                         }
-                    }) { Icon(Icons.Default.SelectAll, "Select all") }
-                    IconButton(onClick = { viewModel.markSamplesPaid(selectedIds.toList()); selectedIds.clear() }) {
-                        Icon(Icons.Default.DoneAll, "Mark Paid")
+                    }) { Icon(Icons.Default.SelectAll, "Select all", tint = Color.White) }
+                    IconButton(onClick = { labHaptics.confirm(); viewModel.markSamplesPaid(selectedIds.toList()); selectedIds.clear() }) {
+                        Icon(Icons.Default.DoneAll, "Mark Paid", tint = Color.White)
                     }
                     IconButton(onClick = { csvLauncher.launch("chandilab_selected.csv") }) {
-                        Icon(Icons.Default.FileDownload, "Export CSV")
+                        Icon(Icons.Default.FileDownload, "Export CSV", tint = Color.White)
                     }
-                    IconButton(onClick = { confirmBulkDelete = true }) {
-                        Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
+                    IconButton(onClick = { labHaptics.warning(); confirmBulkDelete = true }) {
+                        Icon(Icons.Default.Delete, "Delete", tint = Color(0xFFFFD4D8))
                     }
                 }
             }
@@ -377,14 +411,22 @@ fun RecordsScreen(viewModel: MainViewModel, onSampleClick: (Long) -> Unit) {
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, p.cardBorder),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .claySurface(
+                            cornerRadius = 16.dp,
+                            topColor = p.cardTop,
+                            bottomColor = p.cardBottom,
+                            highlightColor = p.cardHighlight,
+                            bevelBottomColor = p.cardBevelBottom,
+                            elevation = 6.dp,
+                            shadowAmbient = p.shadowAmbient,
+                            shadowSpot = p.shadowSpot
+                        )
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -408,28 +450,52 @@ fun RecordsScreen(viewModel: MainViewModel, onSampleClick: (Long) -> Unit) {
             EmptyStateView("No matching records", "Try clearing your search or filters.")
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 100.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 128.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(samples, key = { it.id }) { item ->
                     val isSel = item.id in selectedIds
-                    SampleListRow(
-                        item = item,
-                        isSelected = isSel,
-                        onClick = {
-                            if (selectedIds.isNotEmpty()) {
-                                if (isSel) selectedIds.remove(item.id) else selectedIds.add(item.id)
-                            } else {
-                                onSampleClick(item.id)
+                    val hasDue = item.amountDue > 0.001
+                    SwipeActionRow(
+                        startIcon = if (hasDue) Icons.Default.DoneAll else Icons.AutoMirrored.Filled.Chat,
+                        startLabel = if (hasDue) "Paid" else "WhatsApp",
+                        startColor = Color(0xFF0E9F6E),
+                        onSwipeRight = if (selectedIds.isEmpty()) {
+                            {
+                                if (hasDue) viewModel.markSamplesPaid(listOf(item.id))
+                                else ShareHelper.shareTextToWhatsApp(
+                                    context,
+                                    item.customer.phone,
+                                    ShareHelper.buildSampleTextSummary(item, settings),
+                                    "Share on WhatsApp"
+                                )
                             }
-                        },
-                        onLongClick = {
-                            if (!isSel) {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                selectedIds.add(item.id)
+                        } else null,
+                        endIcon = Icons.Default.Call,
+                        endLabel = "Call",
+                        endColor = Color(0xFF1572F5),
+                        onSwipeLeft = if (selectedIds.isEmpty() && item.customer.phone.isNotBlank()) {
+                            { dialPhoneNumber(context, item.customer.phone) }
+                        } else null
+                    ) {
+                        SampleListRow(
+                            item = item,
+                            isSelected = isSel,
+                            onClick = {
+                                if (selectedIds.isNotEmpty()) {
+                                    if (isSel) selectedIds.remove(item.id) else selectedIds.add(item.id)
+                                } else {
+                                    onSampleClick(item.id)
+                                }
+                            },
+                            onLongClick = {
+                                if (!isSel) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    selectedIds.add(item.id)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }

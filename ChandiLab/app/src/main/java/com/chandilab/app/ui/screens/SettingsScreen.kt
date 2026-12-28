@@ -72,6 +72,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.chandilab.app.domain.Formatters
 import com.chandilab.app.ui.components.AssayCard
+import com.chandilab.app.ui.components.ClayButton
+import com.chandilab.app.ui.components.ClayIconBox
+import com.chandilab.app.ui.components.ClayMonogramBox
 import com.chandilab.app.ui.components.ConfirmDialog
 import com.chandilab.app.ui.theme.LocalAssayPalette
 import com.chandilab.app.ui.viewmodel.MainViewModel
@@ -198,7 +201,7 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
         item {
             AssayCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsSectionTitle(Icons.Default.Store, "Lab Identity (PDF Reports)")
+                    SettingsSectionTitle(Icons.Default.Store, "Lab Identity (PDF Reports)", Color(0xFF1572F5))
 
                     // Intentionally fixed print-paper palette so preview matches the exported white PDF sheet
                     Surface(
@@ -220,15 +223,15 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                                     modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
                                 )
                             } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF1A3A8A)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("Ag", color = Color(0xFFE8B949), fontWeight = FontWeight.ExtraBold)
-                                }
+                                ClayMonogramBox(
+                                    text = "Ag",
+                                    topColor = Color(0xFF28B3FF),
+                                    bottomColor = Color(0xFF145CE8),
+                                    textColor = Color(0xFFFFE47A),
+                                    size = 44.dp,
+                                    cornerRadius = 13.dp,
+                                    elevation = 6.dp
+                                )
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -273,16 +276,17 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                     OutlinedTextField(value = ownerName, onValueChange = { ownerName = it }, label = { Text("Owner Name") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Address") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
-                    Button(
+                    ClayButton(
                         onClick = {
                             scope.launch {
                                 viewModel.container.settingsStore.updateLabProfile(labName, ownerName, phone, address)
                                 viewModel.emitToast("Lab profile saved")
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF1572F5),
+                        cornerRadius = 14.dp,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Save Lab Profile") }
+                    ) { Text("Save Lab Profile", fontWeight = FontWeight.Bold) }
                 }
             }
         }
@@ -290,7 +294,7 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
         item {
             AssayCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsSectionTitle(Icons.Default.Tune, "Sikaa Test, Rates & Defaults")
+                    SettingsSectionTitle(Icons.Default.Tune, "Sikaa Test, Rates & Defaults", Color(0xFFD9820B))
                     OutlinedTextField(
                         value = silverRate,
                         onValueChange = { silverRate = it },
@@ -314,7 +318,7 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                         OutlinedTextField(value = sampleTarget, onValueChange = { sampleTarget = it }, label = { Text("Monthly Samples Goal") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                         OutlinedTextField(value = revenueTarget, onValueChange = { revenueTarget = it }, label = { Text("Monthly Rev Goal (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                     }
-                    Button(
+                    ClayButton(
                         onClick = {
                             scope.launch {
                                 silverRate.toDoubleOrNull()?.let { viewModel.container.settingsStore.updateSilverRate(it) }
@@ -329,9 +333,10 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                                 viewModel.emitToast("Sikaa defaults, rates & goals saved")
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF1572F5),
+                        cornerRadius = 14.dp,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Save Rates & Defaults") }
+                    ) { Text("Save Rates & Defaults", fontWeight = FontWeight.Bold) }
                 }
             }
         }
@@ -339,7 +344,7 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
         item {
             AssayCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsSectionTitle(Icons.Default.Security, "Appearance & Security")
+                    SettingsSectionTitle(Icons.Default.Security, "Appearance & Security", Color(0xFF6366F1))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Dark Theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
@@ -371,7 +376,7 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
         item {
             AssayCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsSectionTitle(Icons.Default.Storage, "Backup, Export & Data")
+                    SettingsSectionTitle(Icons.Default.Storage, "Backup, Export & Data", Color(0xFF0E9F6E))
                     OutlinedButton(
                         onClick = {
                             val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
@@ -385,14 +390,15 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                         Spacer(Modifier.width(6.dp))
                         Text("Import All Phone Contacts")
                     }
-                    Button(
+                    ClayButton(
                         onClick = { backupLauncher.launch("ChandiLab_Backup_${Formatters.dayKey(System.currentTimeMillis())}.zip") },
-                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF0E9F6E),
+                        cornerRadius = 14.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.Backup, null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Backup Data + Photos (ZIP)")
+                        Text("Backup Data + Photos (ZIP)", fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
@@ -439,18 +445,17 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
 }
 
 @Composable
-private fun SettingsSectionTitle(icon: ImageVector, title: String) {
+private fun SettingsSectionTitle(icon: ImageVector, title: String, color: Color = Color(0xFF1572F5)) {
     val p = LocalAssayPalette.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(16.dp))
-        }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ClayIconBox(
+            icon = icon,
+            color = color,
+            size = 34.dp,
+            cornerRadius = 11.dp,
+            iconSize = 18.dp,
+            elevation = 5.dp
+        )
         Text(title, style = MaterialTheme.typography.titleMedium, color = p.silver, fontWeight = FontWeight.SemiBold)
     }
 }

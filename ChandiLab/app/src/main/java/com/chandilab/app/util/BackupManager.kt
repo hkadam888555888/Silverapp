@@ -183,7 +183,8 @@ class BackupManager(
             root.optJSONArray("images")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    images.add(SampleImageEntity(o.getLong("id"), o.getLong("sampleId"), File(targetImgDir, o.getString("fileName")).absolutePath, o.optString("caption"), o.optBoolean("isCover"), o.optLong("createdAt"), o.optBoolean("isCertificate", false)))
+                    val safeImgName = File(o.getString("fileName")).name
+                    images.add(SampleImageEntity(o.getLong("id"), o.getLong("sampleId"), File(targetImgDir, safeImgName).absolutePath, o.optString("caption"), o.optBoolean("isCover"), o.optLong("createdAt"), o.optBoolean("isCertificate", false)))
                 }
             }
             val expenses = mutableListOf<ExpenseEntity>()
@@ -230,7 +231,8 @@ class BackupManager(
             settingsText?.let { txt ->
                 val s = JSONObject(txt)
                 val logoName = s.optString("logoFileName", "")
-                val logoPath = if (logoName.isNotBlank()) File(targetLogoDir, logoName).absolutePath else ""
+                val safeLogoName = if (logoName.isNotBlank()) File(logoName).name else ""
+                val logoPath = if (safeLogoName.isNotBlank()) File(targetLogoDir, safeLogoName).absolutePath else ""
                 settingsStore.restoreAll(
                     AppSettings(
                         labName = s.optString("labName", "ChandiLab Silver Testing"),

@@ -86,7 +86,11 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
         val byCust = samples.groupBy { it.customer.id }
         custs.map { c ->
             val list = byCust[c.id].orEmpty()
-            val mostCommon = list.groupBy { it.sample.ornamentType }.maxByOrNull { it.value.size }?.key ?: "—"
+            val mostCommon = list
+                .map { it.sample.ornamentType.trim() }
+                .filter { it.isNotEmpty() }
+                .groupBy { it.lowercase() }
+                .maxByOrNull { it.value.size }?.value?.firstOrNull() ?: "—"
             CustomerSummary(
                 customer = c, sampleCount = list.size,
                 totalFineSilverG = list.sumOf { it.sample.fineSilverG },
@@ -159,17 +163,19 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
     }
 
     fun computeLast14DaysSparkline(): List<Int> {
-        val now = System.currentTimeMillis(); val all = allSamples.value
+        val all = allSamples.value
         return (13 downTo 0).map { d ->
-            val ts = now - d * 86_400_000L
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -d) }
+            val ts = cal.timeInMillis
             all.count { it.sample.createdAt in Formatters.startOfDay(ts)..Formatters.endOfDay(ts) }
         }
     }
 
     fun computeLast30DayBuckets(): List<DailyBucket> {
-        val now = System.currentTimeMillis(); val all = allSamples.value; val exps = expenses.value
+        val all = allSamples.value; val exps = expenses.value
         return (29 downTo 0).map { back ->
-            val ts = now - back * 86_400_000L
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -back) }
+            val ts = cal.timeInMillis
             val s = Formatters.startOfDay(ts); val e = Formatters.endOfDay(ts)
             val ds = all.filter { it.sample.createdAt in s..e }
             DailyBucket(Formatters.dayKey(ts), Formatters.dateShort(ts), s, e, ds.size, ds.sumOf { it.sample.grossWeightG }, ds.sumOf { it.sample.fineSilverG }, ds.sumOf { it.sample.amountPaid }, ds.sumOf { it.sample.testingFee }, ds.sumOf { it.retainedSilverValue }, exps.filter { it.dateMillis in s..e }.sumOf { it.amount }, ds.sumOf { it.amountDue })
@@ -224,8 +230,14 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
     }
 
     fun computeOrnamentStats(samples: List<SampleItem>): List<OrnamentStat> =
-        samples.groupBy { it.sample.ornamentType }
-            .map { (type, list) -> OrnamentStat(type, list.size, Calculations.weightedAvgPurity(list), list.sumOf { it.sample.fineSilverG }) }
+        samples.groupBy { it.sample.ornamentType.trim().lowercase() }
+            .filter { it.key.isNotEmpty() }
+            .map { (_, list) ->
+                val displayLabel = list.groupingBy { it.sample.ornamentType.trim() }
+                    .eachCount()
+                    .maxByOrNull { it.value }?.key ?: list.first().sample.ornamentType.trim()
+                OrnamentStat(displayLabel, list.size, Calculations.weightedAvgPurity(list), list.sumOf { it.sample.fineSilverG })
+            }
             .sortedByDescending { it.count }
 
     fun markSamplesPaid(ids: List<Long>) {
@@ -323,7 +335,7 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
                 item.customer.village.lowercase().contains(q) || item.sample.reportNo.lowercase().contains(q) ||
                 item.sample.ornamentType.lowercase().contains(q) || item.sample.description.lowercase().contains(q)
             matchQ && (f.customerId == null || item.customer.id == f.customerId) &&
-                (f.ornamentType == null || item.sample.ornamentType == f.ornamentType) &&
+                (f.ornamentType == null || item.sample.ornamentType.trim().equals(f.ornamentType.trim(), ignoreCase = true)) &&
                 (f.dateStartMillis == null || item.sample.createdAt >= Formatters.startOfDay(f.dateStartMillis)) &&
                 (f.dateEndMillis == null || item.sample.createdAt <= Formatters.endOfDay(f.dateEndMillis)) &&
                 (f.purityBand == null || item.purityBand == f.purityBand) &&

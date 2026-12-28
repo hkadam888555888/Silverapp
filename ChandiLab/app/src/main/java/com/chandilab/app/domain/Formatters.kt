@@ -11,8 +11,9 @@ object Formatters {
     private val inLocale = Locale("en", "IN")
 
     fun rupees(amount: Double, showDecimals: Boolean = false): String {
+        if (!amount.isFinite()) return "₹0"
         val isNeg = amount < -0.004
-        val absVal = abs(amount)
+        val absVal = abs(amount).coerceAtMost(999_999_999_999.0)
         val formatted = if (showDecimals) {
             val whole = absVal.toLong()
             val dec = ((absVal - whole) * 100.0).roundToLong().coerceIn(0, 99)
@@ -38,11 +39,11 @@ object Formatters {
         return "${sb.reverse()},$last3"
     }
 
-    fun grams(value: Double): String = String.format(Locale.US, "%.3f g", value)
-    fun gramsPlain(value: Double): String = String.format(Locale.US, "%.3f", value)
-    fun kg(grams: Double): String = String.format(Locale.US, "%.3f kg", grams / 1000.0)
-    fun purity(value: Double): String = String.format(Locale.US, "%.2f%%", value)
-    fun purityShort(value: Double): String = String.format(Locale.US, "%.1f", value)
+    fun grams(value: Double): String = if (!value.isFinite()) "0.000 g" else String.format(Locale.US, "%.3f g", value)
+    fun gramsPlain(value: Double): String = if (!value.isFinite()) "0.000" else String.format(Locale.US, "%.3f", value)
+    fun kg(grams: Double): String = if (!grams.isFinite()) "0.000 kg" else String.format(Locale.US, "%.3f kg", grams / 1000.0)
+    fun purity(value: Double): String = if (!value.isFinite()) "0.00%" else String.format(Locale.US, "%.2f%%", value)
+    fun purityShort(value: Double): String = if (!value.isFinite()) "0.0" else String.format(Locale.US, "%.1f", value)
 
     fun date(millis: Long): String = SimpleDateFormat("dd MMM yyyy", inLocale).format(Date(millis))
     fun dateShort(millis: Long): String = SimpleDateFormat("dd MMM", inLocale).format(Date(millis))

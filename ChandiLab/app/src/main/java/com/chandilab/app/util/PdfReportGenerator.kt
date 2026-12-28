@@ -90,13 +90,13 @@ class PdfReportGenerator(private val context: Context) {
         c.drawRoundRect(36f, y, 559f, y + 86f, 8f, 8f, fillPaint(cardBg))
         c.drawRoundRect(36f, y, 559f, y + 86f, 8f, 8f, strokePaint(border, 1f))
         c.drawText("CUSTOMER DETAILS", 52f, y + 20f, paint(royalBlue, 9f, true))
-        c.drawText(item.customer.name, 52f, y + 40f, paint(darkText, 13f, true))
+        c.drawText(item.customer.name.take(30), 52f, y + 40f, paint(darkText, 13f, true))
         if (item.customer.phone.isNotBlank()) c.drawText("Phone: ${item.customer.phone}", 52f, y + 57f, paint(mutedText, 10f))
-        if (item.customer.village.isNotBlank()) c.drawText("Village/City: ${item.customer.village}", 52f, y + 73f, paint(mutedText, 10f))
+        if (item.customer.village.isNotBlank()) c.drawText("Village/City: ${item.customer.village.take(28)}", 52f, y + 73f, paint(mutedText, 10f))
 
         c.drawLine(300f, y + 12f, 300f, y + 74f, strokePaint(border, 1f))
         c.drawText("ORNAMENT DETAILS", 316f, y + 20f, paint(royalBlue, 9f, true))
-        c.drawText(item.sample.ornamentType, 316f, y + 40f, paint(darkText, 13f, true))
+        c.drawText(item.sample.ornamentType.take(28), 316f, y + 40f, paint(darkText, 13f, true))
         val certLabel = if (item.sample.certificateRequested) "With Certificate" else "Test Only"
         c.drawText("Pieces: ${item.sample.pieces}  •  $certLabel", 316f, y + 57f, paint(mutedText, 10f))
         if (item.sample.description.isNotBlank()) c.drawText(item.sample.description.take(40), 316f, y + 73f, paint(mutedText, 10f))
@@ -311,11 +311,12 @@ class PdfReportGenerator(private val context: Context) {
         }
         y += maxOf(topCustomers.size.coerceAtMost(8), 5) * 18f + 26f
         c.drawText("ORNAMENT MIX", 36f, y, paint(royalBlue, 10f, true)); y += 14f
-        ornamentStats.forEachIndexed { idx, st ->
-            c.drawText(st.ornamentType, 42f, y + idx * 18f, paint(darkText, 9.5f))
+        val visibleOrnaments = ornamentStats.take(10)
+        visibleOrnaments.forEachIndexed { idx, st ->
+            c.drawText(st.ornamentType.take(28), 42f, y + idx * 18f, paint(darkText, 9.5f))
             c.drawText("${st.count} samples  •  Avg ${Formatters.purity(st.avgPurity)}", 559f, y + idx * 18f, paint(mutedText, 9.5f, false, Paint.Align.RIGHT))
         }
-        y += ornamentStats.size * 18f + 26f
+        y += visibleOrnaments.size * 18f + 26f
         c.drawText("EXPENSE SUMMARY (${Formatters.rupees(expenses.sumOf { it.amount })})", 36f, y, paint(royalBlue, 10f, true)); y += 14f
         expenses.groupBy { it.category }.entries.sortedByDescending { it.value.sumOf { e -> e.amount } }
             .forEachIndexed { idx, (cat, list) ->

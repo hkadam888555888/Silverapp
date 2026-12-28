@@ -2,7 +2,6 @@ package com.chandilab.app.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,48 +23,86 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CurrencyRupee
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.chandilab.app.domain.Calculations
 import com.chandilab.app.domain.Formatters
 import com.chandilab.app.domain.PeriodType
 import com.chandilab.app.domain.SampleItem
+import com.chandilab.app.ui.components.AuroraMeshOverlay
 import com.chandilab.app.ui.components.AssayCard
+import com.chandilab.app.ui.components.ClayButton
+import com.chandilab.app.ui.components.ClayHeroBox
+import com.chandilab.app.ui.components.ClayIconBox
+import com.chandilab.app.ui.components.ClayMonogramBox
 import com.chandilab.app.ui.components.CustomerAvatar
 import com.chandilab.app.ui.components.EmptyStateView
+import com.chandilab.app.ui.components.InteractiveSparkline
+import com.chandilab.app.ui.components.OdometerText
 import com.chandilab.app.ui.components.PaymentBadge
 import com.chandilab.app.ui.components.PurityBadge
+import com.chandilab.app.ui.components.PurityScaleBar
 import com.chandilab.app.ui.components.SectionHeader
-import com.chandilab.app.ui.components.SparklineChart
+import com.chandilab.app.ui.components.SpringPillTabRow
+import com.chandilab.app.ui.components.SwipeActionRow
+import com.chandilab.app.ui.components.animatedBorderGlow
+import com.chandilab.app.ui.components.clayDarken
+import com.chandilab.app.ui.components.clayLighten
+import com.chandilab.app.ui.components.claySurface
+import com.chandilab.app.ui.components.dialPhoneNumber
+import com.chandilab.app.ui.components.maskFinancial
+import com.chandilab.app.ui.components.privacyBlur
+import com.chandilab.app.ui.components.rememberLabAudio
+import com.chandilab.app.ui.components.rememberLabHaptics
+import com.chandilab.app.ui.components.specularSweep
+import com.chandilab.app.ui.components.tiltGlint
 import com.chandilab.app.ui.theme.LocalAssayPalette
+import com.chandilab.app.ui.theme.purityColor
 import com.chandilab.app.ui.viewmodel.MainViewModel
+import com.chandilab.app.util.ShareHelper
+import kotlinx.coroutines.launch
 import java.io.File
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: MainViewModel,
@@ -79,10 +116,16 @@ fun HomeScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val dueGroups by viewModel.dueGroups.collectAsStateWithLifecycle()
     val expenses by viewModel.expenses.collectAsStateWithLifecycle()
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberLabHaptics()
+    val audio = rememberLabAudio()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var selectedQuickPeriod by remember { mutableStateOf(PeriodType.TODAY) }
+    var showRateSheet by remember { mutableStateOf(false) }
+    var showQuickCalcSheet by remember { mutableStateOf(false) }
     val p = LocalAssayPalette.current
+    val hideMoney = settings.hideFinancials
 
     val range = remember(selectedQuickPeriod, allSamples.size) { Formatters.periodRange(selectedQuickPeriod) }
     val stats = remember(selectedQuickPeriod, allSamples, expenses, settings.silverRatePerGram) {
@@ -101,11 +144,166 @@ fun HomeScreen(
         label = "retained_share"
     )
 
+    if (showRateSheet) {
+        var rateInput by remember(settings.silverRatePerGram) {
+            mutableStateOf(String.format("%.2f", settings.silverRatePerGram))
+        }
+        val parsedRate = rateInput.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+        ModalBottomSheet(onDismissRequest = { showRateSheet = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ClayIconBox(
+                        icon = Icons.Default.CurrencyRupee,
+                        color = Color(0xFFD9820B),
+                        size = 42.dp,
+                        cornerRadius = 13.dp
+                    )
+                    Column {
+                        Text("Quick Silver Rate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Updates kept-silver earnings across all live screens",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = rateInput,
+                    onValueChange = { raw -> rateInput = raw.filter { it.isDigit() || it == '.' } },
+                    label = { Text("Silver Rate (₹ / gram)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ClayButton(
+                    onClick = {
+                        parsedRate?.let { newRate ->
+                            scope.launch {
+                                viewModel.container.settingsStore.updateSilverRate(newRate)
+                                haptics.confirm()
+                                viewModel.emitToast("Silver rate updated to ₹${String.format("%.2f", newRate)}/g")
+                                showRateSheet = false
+                            }
+                        }
+                    },
+                    enabled = parsedRate != null,
+                    color = Color(0xFF1572F5),
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    Text("Save Silver Rate", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
+    if (showQuickCalcSheet) {
+        var sikaaStr by remember(settings.defaultSikaa) {
+            mutableStateOf(
+                if (settings.defaultSikaa % 1.0 == 0.0) settings.defaultSikaa.toInt().toString()
+                else String.format("%.2f", settings.defaultSikaa)
+            )
+        }
+        var wtStr by remember(settings.defaultSampleWeightG) {
+            mutableStateOf(Formatters.gramsPlain(settings.defaultSampleWeightG))
+        }
+        var readStr by remember { mutableStateOf("") }
+        val sikaaVal = Calculations.parseFiniteDouble(sikaaStr)
+        val wtVal = Calculations.parseFiniteDouble(wtStr)
+        val readVal = Calculations.parseFiniteDouble(readStr)
+        val quickTouch = if (sikaaVal != null && wtVal != null && readVal != null && readVal > 0.0) {
+            ((sikaaVal * wtVal) / readVal).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+        } else 0.0
+        val touchColor = if (quickTouch > 0.0) purityColor(quickTouch) else MaterialTheme.colorScheme.onSurfaceVariant
+
+        ModalBottomSheet(onDismissRequest = { showQuickCalcSheet = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ClayIconBox(
+                        icon = Icons.Default.Calculate,
+                        color = Color(0xFF0EA5E9),
+                        size = 42.dp,
+                        cornerRadius = 13.dp
+                    )
+                    Column {
+                        Text("Quick Sikaa Calculator", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Touch = (Sikaa × Weight) ÷ Chemical Reading",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = sikaaStr,
+                        onValueChange = { sikaaStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Sikaa") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = wtStr,
+                        onValueChange = { wtStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Weight (g)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = readStr,
+                    onValueChange = { readStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Chemical Reading") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                AssayCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Estimated Touch", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OdometerText(
+                            text = Formatters.purity(quickTouch),
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = touchColor
+                        )
+                        PurityScaleBar(quickTouch)
+                    }
+                }
+                ClayButton(
+                    onClick = {
+                        showQuickCalcSheet = false
+                        haptics.confirm()
+                        onNewTest()
+                    },
+                    color = Color(0xFF1572F5),
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    Icon(Icons.Default.Science, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Log as Full Test", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 100.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
@@ -116,24 +314,17 @@ fun HomeScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Brush.linearGradient(listOf(p.heroStart, p.heroEnd)))
-                            .border(1.dp, p.heroBorder, RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Ag",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = p.heroGold,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
+                    ClayMonogramBox(
+                        text = "Ag",
+                        topColor = p.clayBlueTop,
+                        bottomColor = p.clayBlueBottom,
+                        textColor = p.heroGold,
+                        size = 46.dp,
+                        cornerRadius = 15.dp
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             Formatters.greetingForHour(),
@@ -149,55 +340,49 @@ fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        "₹${String.format("%.2f", settings.silverRatePerGram)}/g",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = p.gold,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        Formatters.date(System.currentTimeMillis()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    Formatters.date(System.currentTimeMillis()),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(PeriodType.TODAY, PeriodType.THIS_MONTH, PeriodType.ALL_TIME).forEach { pt ->
-                    FilterChip(
-                        selected = selectedQuickPeriod == pt,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedQuickPeriod = pt
-                        },
-                        label = { Text(pt.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    )
-                }
-            }
+            val quickPeriods = remember { listOf(PeriodType.TODAY, PeriodType.THIS_MONTH, PeriodType.ALL_TIME) }
+            SpringPillTabRow(
+                tabs = quickPeriods.map { it.label },
+                selectedIndex = quickPeriods.indexOf(selectedQuickPeriod).coerceAtLeast(0),
+                onSelected = { idx -> selectedQuickPeriod = quickPeriods[idx] },
+                activeColor = Color(0xFF1565F5)
+            )
         }
 
+        // Full-width puffy cobalt 3D Hero Card with Aurora Mesh, Specular Sheen, Tilt Glint & Privacy Toggle
         item {
-            Surface(
+            ClayHeroBox(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, p.heroBorder),
-                color = Color.Transparent
+                topColor = p.heroStart,
+                midColor = p.heroMid,
+                bottomColor = p.heroEnd,
+                cornerRadius = 24.dp,
+                elevation = 14.dp
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(p.heroStart, p.heroEnd)))
-                        .padding(18.dp)
+                        .tiltGlint(alpha = 0.14f)
+                        .specularSweep(alpha = 0.12f, periodMs = 5200)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    AuroraMeshOverlay(
+                        primaryGlow = Color(0xFF38BDF8),
+                        secondaryGlow = Color(0xFF818CF8),
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -209,12 +394,34 @@ fun HomeScreen(
                                 color = p.heroMuted,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            Text(
-                                "Avg ${Formatters.purity(stats.weightedAvgPurity)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = p.heroGold,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    "Avg ${Formatters.purity(stats.weightedAvgPurity)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = p.heroGold,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                IconButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        audio.click()
+                                        scope.launch {
+                                            viewModel.container.settingsStore.setHideFinancials(!hideMoney)
+                                        }
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (hideMoney) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (hideMoney) "Show rupee amounts" else "Hide rupee amounts",
+                                        tint = Color.White.copy(alpha = 0.9f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
 
                         Row(modifier = Modifier.fillMaxWidth()) {
@@ -226,8 +433,9 @@ fun HomeScreen(
                             )
                             HeroMetric(
                                 label = "Retained Silver",
-                                value = Formatters.rupees(stats.retainedSilverValue),
+                                value = maskFinancial(Formatters.rupees(stats.retainedSilverValue), hideMoney),
                                 valueColor = p.heroGold,
+                                valueModifier = Modifier.privacyBlur(hideMoney),
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -240,13 +448,14 @@ fun HomeScreen(
                             )
                             HeroMetric(
                                 label = "Net Profit",
-                                value = Formatters.rupees(stats.netProfit),
+                                value = maskFinancial(Formatters.rupees(stats.netProfit), hideMoney),
                                 valueColor = if (stats.netProfit >= 0) p.heroPositive else p.heroNegative,
+                                valueModifier = Modifier.privacyBlur(hideMoney),
                                 modifier = Modifier.weight(1f)
                             )
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -257,25 +466,30 @@ fun HomeScreen(
                                     color = p.heroMuted
                                 )
                                 Text(
-                                    "Total Revenue ${Formatters.rupees(stats.totalRevenue)}",
+                                    "Total Revenue ${maskFinancial(Formatters.rupees(stats.totalRevenue), hideMoney)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = p.heroInk,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.privacyBlur(hideMoney)
                                 )
                             }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color.Black.copy(alpha = 0.24f))
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth(animatedRetained.coerceAtLeast(if (retainedShare > 0f) 0.04f else 0f))
                                         .fillMaxHeight()
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(p.heroGold)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(p.heroGold.clayLighten(0.32f), p.heroGold, p.heroGold.clayDarken(0.16f))
+                                            )
+                                        )
                                 )
                             }
                         }
@@ -284,37 +498,123 @@ fun HomeScreen(
             }
         }
 
+        // Bento 2-column quick tools row (Live Silver Rate + Quick Sikaa Calc)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AssayCard(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        haptics.tick()
+                        showRateSheet = true
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ClayIconBox(
+                            icon = Icons.Default.CurrencyRupee,
+                            color = Color(0xFFD9820B),
+                            size = 38.dp,
+                            cornerRadius = 12.dp,
+                            iconSize = 20.dp,
+                            elevation = 6.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Silver Rate", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OdometerText(
+                                text = "₹${String.format("%.2f", settings.silverRatePerGram)}/g",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = p.gold
+                            )
+                        }
+                    }
+                }
+                AssayCard(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        haptics.tick()
+                        showQuickCalcSheet = true
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ClayIconBox(
+                            icon = Icons.Default.Calculate,
+                            color = Color(0xFF0EA5E9),
+                            size = 38.dp,
+                            cornerRadius = 12.dp,
+                            iconSize = 20.dp,
+                            elevation = 6.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Quick Calc", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "Sikaa Touch",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (totalPending > 0.0) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = p.purityAmberBg,
-                    border = BorderStroke(1.dp, p.purityAmber.copy(alpha = 0.38f)),
+                val amberTop = p.purityAmberBg.clayLighten(if (p.isDark) 0.06f else 0.35f)
+                val amberBottom = p.purityAmberBg.clayDarken(if (p.isDark) 0.25f else 0.04f)
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .claySurface(
+                            cornerRadius = 18.dp,
+                            topColor = amberTop,
+                            bottomColor = amberBottom,
+                            highlightColor = if (p.isDark) p.purityAmber.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.92f),
+                            bevelBottomColor = p.purityAmber.copy(alpha = if (p.isDark) 0.28f else 0.24f),
+                            elevation = 8.dp,
+                            shadowAmbient = p.purityAmber.copy(alpha = 0.16f),
+                            shadowSpot = p.shadowSpot
+                        )
+                        .animatedBorderGlow(
+                            color = p.purityAmber,
+                            cornerRadius = 18.dp,
+                            active = true,
+                            strokeWidth = 1.6.dp,
+                            durationMs = 4200
+                        )
                         .clickable { onOpenDues() }
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(p.purityAmber.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.WarningAmber, null, tint = p.purityAmber, modifier = Modifier.size(20.dp))
-                        }
+                        ClayIconBox(
+                            icon = Icons.Default.WarningAmber,
+                            color = Color(0xFFE58C0A),
+                            size = 42.dp,
+                            cornerRadius = 13.dp,
+                            iconSize = 21.dp,
+                            elevation = 7.dp
+                        )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Pending Dues: ${Formatters.rupees(totalPending)}",
+                                "Pending Dues: ${maskFinancial(Formatters.rupees(totalPending), hideMoney)}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = p.purityAmber,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.privacyBlur(hideMoney)
                             )
                             Text(
                                 "${dueGroups.size} customer(s) awaiting payment · Tap to collect",
@@ -348,7 +648,7 @@ fun HomeScreen(
                         Text("${sparkline.sum()} samples", style = MaterialTheme.typography.labelLarge, color = p.gold, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(10.dp))
-                    SparklineChart(values = sparkline)
+                    InteractiveSparkline(values = sparkline, accentColor = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -364,24 +664,51 @@ fun HomeScreen(
             }
         } else {
             items(recent8, key = { it.id }) { item ->
-                SampleListRow(item = item, onClick = { onSampleClick(item.id) })
+                val hasDue = item.amountDue > 0.001
+                SwipeActionRow(
+                    startIcon = if (hasDue) Icons.Default.DoneAll else Icons.AutoMirrored.Filled.Chat,
+                    startLabel = if (hasDue) "Paid" else "WhatsApp",
+                    startColor = Color(0xFF0E9F6E),
+                    onSwipeRight = {
+                        if (hasDue) viewModel.markSamplesPaid(listOf(item.id))
+                        else ShareHelper.shareTextToWhatsApp(
+                            context,
+                            item.customer.phone,
+                            ShareHelper.buildSampleTextSummary(item, settings),
+                            "Share on WhatsApp"
+                        )
+                    },
+                    endIcon = Icons.Default.Call,
+                    endLabel = "Call",
+                    endColor = Color(0xFF1572F5),
+                    onSwipeLeft = if (item.customer.phone.isNotBlank()) {
+                        { dialPhoneNumber(context, item.customer.phone) }
+                    } else null
+                ) {
+                    SampleListRow(item = item, onClick = { onSampleClick(item.id) })
+                }
             }
         }
     }
 }
 
 @Composable
-private fun HeroMetric(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
+private fun HeroMetric(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+    valueModifier: Modifier = Modifier
+) {
     Column(modifier = modifier) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = LocalAssayPalette.current.heroMuted)
         Spacer(Modifier.height(2.dp))
-        Text(
-            value,
+        OdometerText(
+            text = value,
             style = MaterialTheme.typography.headlineMedium,
             color = valueColor,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = valueModifier
         )
     }
 }
@@ -396,15 +723,22 @@ fun SampleListRow(
     onLongClick: (() -> Unit)? = null
 ) {
     val p = LocalAssayPalette.current
-    Surface(
+    val selContainer = MaterialTheme.colorScheme.primaryContainer
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else p.cardBorder),
-        tonalElevation = 0.dp
+            .claySurface(
+                cornerRadius = 18.dp,
+                topColor = if (isSelected) selContainer.clayLighten(0.10f) else p.cardTop,
+                bottomColor = if (isSelected) selContainer.clayDarken(0.10f) else p.cardBottom,
+                highlightColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else p.cardHighlight,
+                bevelBottomColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else p.cardBevelBottom,
+                elevation = if (p.isDark) 8.dp else 6.dp,
+                shadowAmbient = p.shadowAmbient,
+                shadowSpot = p.shadowSpot,
+                rimWidth = if (isSelected) 1.8.dp else 1.4.dp
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val cover = item.coverImage?.filePath
@@ -415,8 +749,9 @@ fun SampleListRow(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, p.cardBorder, RoundedCornerShape(12.dp))
+                        .shadow(6.dp, RoundedCornerShape(14.dp), ambientColor = p.shadowAmbient, spotColor = p.shadowSpot)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.5.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                 )
             } else {
                 CustomerAvatar(name = item.customer.name, size = 48.dp)

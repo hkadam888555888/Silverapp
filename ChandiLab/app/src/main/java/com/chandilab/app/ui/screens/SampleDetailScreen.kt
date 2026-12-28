@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,17 +81,31 @@ import coil.compose.AsyncImage
 import com.chandilab.app.data.db.SampleImageEntity
 import com.chandilab.app.domain.Formatters
 import com.chandilab.app.ui.components.AssayCard
+import com.chandilab.app.ui.components.ClayActionIconButton
+import com.chandilab.app.ui.components.ClayButton
+import com.chandilab.app.ui.components.ClayHeroBox
+import com.chandilab.app.ui.components.ClayIconBox
 import com.chandilab.app.ui.components.ConfirmDialog
 import com.chandilab.app.ui.components.CustomerAvatar
 import com.chandilab.app.ui.components.EmptyStateView
+import com.chandilab.app.ui.components.MorphingCheckIcon
+import com.chandilab.app.ui.components.OdometerText
 import com.chandilab.app.ui.components.PaymentBadge
 import com.chandilab.app.ui.components.PurityScaleBar
+import com.chandilab.app.ui.components.RadialPurityArcGauge
+import com.chandilab.app.ui.components.clayDarken
+import com.chandilab.app.ui.components.clayLighten
 import com.chandilab.app.ui.components.dialPhoneNumber
+import com.chandilab.app.ui.components.rememberLabAudio
+import com.chandilab.app.ui.components.rememberLabHaptics
+import com.chandilab.app.ui.components.specularSweep
+import com.chandilab.app.ui.components.tiltGlint
 import com.chandilab.app.ui.theme.LocalAssayPalette
 import com.chandilab.app.ui.theme.purityBgColor
 import com.chandilab.app.ui.theme.purityColor
 import com.chandilab.app.ui.theme.purityShortLabel
 import com.chandilab.app.ui.viewmodel.MainViewModel
+import com.chandilab.app.util.ReceiptShareCard
 import com.chandilab.app.util.ShareHelper
 import kotlinx.coroutines.launch
 import java.io.File
@@ -111,9 +126,12 @@ fun SampleDetailScreen(
     val item = allSamples.firstOrNull { it.id == sampleId }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = rememberLabHaptics()
+    val audio = rememberLabAudio()
     val p = LocalAssayPalette.current
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var markedPaidFeedback by remember { mutableStateOf(false) }
     var imageToDelete by remember { mutableStateOf<SampleImageEntity?>(null) }
     var captionImage by remember { mutableStateOf<SampleImageEntity?>(null) }
     var captionText by remember { mutableStateOf("") }
@@ -198,87 +216,128 @@ fun SampleDetailScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = pBg,
-                    border = BorderStroke(1.5.dp, pColor.copy(alpha = 0.6f)),
+                val heroBase = when {
+                    item.sample.purityPercent >= 92.5 -> Color(0xFF0E8F5B)
+                    item.sample.purityPercent >= 80.0 -> Color(0xFFC77708)
+                    else -> Color(0xFFC9303E)
+                }
+                ClayHeroBox(
+                    topColor = heroBase.clayLighten(0.18f),
+                    midColor = heroBase,
+                    bottomColor = heroBase.clayDarken(0.30f),
+                    cornerRadius = 24.dp,
+                    elevation = 14.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .tiltGlint(alpha = 0.14f)
+                            .specularSweep(enabled = item.sample.purityPercent >= 92.5, alpha = 0.14f, periodMs = 4600)
+                            .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             "${item.sample.ornamentType} · ${item.sample.pieces} pcs · ${purityShortLabel(item.sample.purityPercent)}",
                             style = MaterialTheme.typography.labelLarge,
-                            color = pColor,
+                            color = Color.White.copy(alpha = 0.88f),
                             fontWeight = FontWeight.SemiBold
                         )
-                        Text(
-                            "${Formatters.purity(item.sample.purityPercent)} touch",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = pColor
+                        RadialPurityArcGauge(
+                            purityPercent = item.sample.purityPercent,
+                            size = 132.dp,
+                            strokeWidth = 11.dp,
+                            darkBackdrop = true,
+                            label = "Silver Touch"
                         )
-                        Text(
-                            "Fine Silver: ${Formatters.grams(item.sample.fineSilverG)}",
+                        OdometerText(
+                            text = "Fine Silver: ${Formatters.grams(item.sample.fineSilverG)}",
                             style = MaterialTheme.typography.titleMedium,
+                            color = p.heroGold,
                             fontWeight = FontWeight.Bold
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(2.dp))
                         PurityScaleBar(purityPercent = item.sample.purityPercent)
                     }
                 }
             }
 
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                ShareHelper.shareFile(
-                                    context,
-                                    viewModel.container.pdfGenerator.generateSampleReport(item, settings),
-                                    "application/pdf",
-                                    "Share PDF Report"
-                                )
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.PictureAsPdf, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("PDF", maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            ShareHelper.shareTextToWhatsApp(
-                                context,
-                                item.customer.phone,
-                                ShareHelper.buildSampleTextSummary(item, settings),
-                                "Share on WhatsApp"
-                            )
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Chat, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("WhatsApp", maxLines = 1)
-                    }
-                    if (item.amountDue > 0.001) {
-                        OutlinedButton(
-                            onClick = { viewModel.markSamplesPaid(listOf(item.id)) },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
+                        ClayButton(
+                            onClick = {
+                                haptics.confirm()
+                                audio.click()
+                                scope.launch {
+                                    ShareHelper.shareFile(
+                                        context,
+                                        viewModel.container.pdfGenerator.generateSampleReport(item, settings),
+                                        "application/pdf",
+                                        "Share PDF Report"
+                                    )
+                                }
+                            },
+                            color = Color(0xFF1572F5),
+                            cornerRadius = 14.dp,
+                            elevation = 7.dp,
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                         ) {
-                            Icon(Icons.Default.DoneAll, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Paid", maxLines = 1)
+                            Icon(Icons.Default.PictureAsPdf, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("PDF", maxLines = 1, fontWeight = FontWeight.Bold)
+                        }
+                        ClayButton(
+                            onClick = {
+                                haptics.confirm()
+                                audio.click()
+                                scope.launch {
+                                    val png = ReceiptShareCard.generateCardPng(context, item, settings)
+                                    ShareHelper.shareImageToWhatsApp(
+                                        context = context,
+                                        file = png,
+                                        phone = item.customer.phone,
+                                        caption = ShareHelper.buildSampleTextSummary(item, settings),
+                                        mimeType = "image/png"
+                                    )
+                                }
+                            },
+                            color = Color(0xFF0E9F6E),
+                            cornerRadius = 14.dp,
+                            elevation = 7.dp,
+                            modifier = Modifier.weight(1.35f).height(46.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Chat, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Receipt Card", maxLines = 1, fontWeight = FontWeight.Bold)
+                        }
+                        if (item.amountDue > 0.001 || markedPaidFeedback) {
+                            OutlinedButton(
+                                onClick = {
+                                    haptics.confirm()
+                                    audio.click()
+                                    markedPaidFeedback = true
+                                    viewModel.markSamplesPaid(listOf(item.id))
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(0.95f).height(46.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            ) {
+                                MorphingCheckIcon(
+                                    checked = markedPaidFeedback,
+                                    idleIcon = Icons.Default.DoneAll,
+                                    tint = if (markedPaidFeedback) p.purityGreen else MaterialTheme.colorScheme.primary,
+                                    size = 16.dp
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("Paid", maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -304,15 +363,18 @@ fun SampleDetailScreen(
                             )
                         }
                         if (item.customer.phone.isNotBlank()) {
-                            IconButton(
-                                onClick = { dialPhoneNumber(context, item.customer.phone) },
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(p.purityGreenBg)
-                            ) {
-                                Icon(Icons.Default.Call, "Call customer", tint = p.purityGreen, modifier = Modifier.size(18.dp))
-                            }
+                            ClayActionIconButton(
+                                onClick = {
+                                    haptics.tick()
+                                    dialPhoneNumber(context, item.customer.phone)
+                                },
+                                icon = Icons.Default.Call,
+                                color = Color(0xFF0E9F6E),
+                                contentDescription = "Call customer",
+                                size = 44.dp,
+                                cornerRadius = 14.dp,
+                                iconSize = 20.dp
+                            )
                         } else {
                             Text("Profile", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
@@ -325,8 +387,15 @@ fun SampleDetailScreen(
                 AssayCard {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Verified, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ClayIconBox(
+                                    icon = Icons.Default.Verified,
+                                    color = Color(0xFF1572F5),
+                                    size = 34.dp,
+                                    cornerRadius = 11.dp,
+                                    iconSize = 18.dp,
+                                    elevation = 5.dp
+                                )
                                 Text("Certificate & WhatsApp", style = MaterialTheme.typography.titleMedium, color = p.silver)
                             }
                             Text(
@@ -336,19 +405,22 @@ fun SampleDetailScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        Button(
+                        ClayButton(
                             onClick = {
+                                haptics.confirm()
                                 val (uri, f) = viewModel.container.imageStorage.createCameraTempUri()
                                 tempCameraFile = f
                                 captureAsCertificate = true
                                 camLauncher.launch(uri)
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            color = Color(0xFF0E9F6E),
+                            cornerRadius = 14.dp,
+                            elevation = 8.dp,
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Icon(Icons.Default.CameraAlt, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Take & send certificate")
+                            Text("Take & send certificate", fontWeight = FontWeight.Bold)
                         }
                         if (item.certificateImages.isNotEmpty()) {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

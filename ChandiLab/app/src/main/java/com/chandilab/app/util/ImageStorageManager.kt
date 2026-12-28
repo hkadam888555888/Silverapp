@@ -31,6 +31,9 @@ class ImageStorageManager(private val context: Context) {
 
     suspend fun compressAndSaveFromUri(uri: Uri, targetDir: File = imagesDir, maxEdge: Int = 1280): String? =
         withContext(Dispatchers.IO) {
+            var rawBitmap: Bitmap? = null
+            var oriented: Bitmap? = null
+            var finalBitmap: Bitmap? = null
             try {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -41,9 +44,10 @@ class ImageStorageManager(private val context: Context) {
                     sampleSize *= 2
                 }
                 val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                val rawBitmap = context.contentResolver.openInputStream(uri)?.use {
+                val raw = context.contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it, null, decodeOpts)
                 } ?: return@withContext null
+                rawBitmap = raw
 
                 val rotation = try {
                     context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -61,23 +65,27 @@ class ImageStorageManager(private val context: Context) {
                     0f
                 }
 
-                val oriented = if (rotation != 0f) {
+                val orient = if (rotation != 0f) {
                     val m = Matrix().apply { postRotate(rotation) }
-                    val rot = Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, m, true)
-                    if (rot !== rawBitmap) rawBitmap.recycle()
-                    rot
-                } else rawBitmap
+                    Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+                } else raw
+                oriented = orient
 
-                val finalBitmap = scaleDown(oriented, maxEdge)
+                val scaled = scaleDown(orient, maxEdge)
+                finalBitmap = scaled
                 val outFile = File(targetDir, "img_${UUID.randomUUID()}.jpg")
                 FileOutputStream(outFile).use { fos ->
-                    finalBitmap.compress(Bitmap.CompressFormat.JPEG, 82, fos)
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 82, fos)
                 }
-                if (finalBitmap !== oriented) oriented.recycle()
-                finalBitmap.recycle()
                 outFile.absolutePath
+            } catch (_: OutOfMemoryError) {
+                null
             } catch (_: Exception) {
                 null
+            } finally {
+                if (finalBitmap != null && finalBitmap !== oriented && finalBitmap !== rawBitmap && !finalBitmap.isRecycled) finalBitmap.recycle()
+                if (oriented != null && oriented !== rawBitmap && !oriented.isRecycled) oriented.recycle()
+                if (rawBitmap != null && !rawBitmap.isRecycled) rawBitmap.recycle()
             }
         }
 
@@ -95,5 +103,6 @@ class ImageStorageManager(private val context: Context) {
 
     fun clearAllImages() {
         imagesDir.listFiles()?.forEach { it.delete() }
+        cameraTempDir.listFiles()?.forEach { it.delete() }
     }
 }
