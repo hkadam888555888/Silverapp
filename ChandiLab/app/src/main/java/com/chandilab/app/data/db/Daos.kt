@@ -55,6 +55,12 @@ interface SampleDao {
     @Query("SELECT reportNo FROM samples WHERE reportNo LIKE :prefix || '%'")
     suspend fun getReportNosWithPrefix(prefix: String): List<String>
 
+    @Query("SELECT certificateNo FROM samples WHERE certificateNo IS NOT NULL")
+    suspend fun getAllCertificateNos(): List<Int>
+
+    @Query("UPDATE samples SET certificateNo = :certNo, certificateRequested = 1 WHERE id = :id")
+    suspend fun setCertificateNo(id: Long, certNo: Int)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(sample: SampleEntity): Long
 

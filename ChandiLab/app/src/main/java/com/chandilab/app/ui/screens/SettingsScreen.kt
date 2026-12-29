@@ -100,10 +100,11 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
     var defaultKeptTestOnly by remember(settings.defaultKeptTestOnlyG) { mutableStateOf(Formatters.gramsPlain(settings.defaultKeptTestOnlyG)) }
     var defaultKeptWithCert by remember(settings.defaultKeptWithCertG) { mutableStateOf(Formatters.gramsPlain(settings.defaultKeptWithCertG)) }
     var defaultFee by remember(settings.defaultTestingFee) { mutableStateOf(settings.defaultTestingFee.toInt().toString()) }
-    var defaultSample by remember(settings.defaultSampleWeightG) { mutableStateOf(Formatters.gramsPlain(settings.defaultSampleWeightG)) }
+    var defaultSample by remember(settings.defaultSampleWeightG) { mutableStateOf(Formatters.plainNumber(settings.defaultSampleWeightG)) }
     var silverRate by remember(settings.silverRatePerGram) { mutableStateOf(String.format("%.2f", settings.silverRatePerGram)) }
     var sampleTarget by remember(settings.monthlySampleTarget) { mutableStateOf(settings.monthlySampleTarget.toString()) }
     var revenueTarget by remember(settings.monthlyRevenueTarget) { mutableStateOf(settings.monthlyRevenueTarget.toInt().toString()) }
+    var nextCertNo by remember(settings.nextCertificateNo) { mutableStateOf(settings.nextCertificateNo.toString()) }
     var showPinDialog by remember { mutableStateOf(false) }
     var newPin by remember { mutableStateOf("") }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -307,13 +308,31 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(value = defaultSikaa, onValueChange = { defaultSikaa = it }, label = { Text("Default Sikaa") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = defaultSample, onValueChange = { defaultSample = it }, label = { Text("Test Weight (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = defaultSample, onValueChange = { defaultSample = it }, label = { Text("Default Weight") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(value = defaultKeptTestOnly, onValueChange = { defaultKeptTestOnly = it }, label = { Text("Test Only Kept (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                         OutlinedTextField(value = defaultKeptWithCert, onValueChange = { defaultKeptWithCert = it }, label = { Text("Certificate Kept (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                     }
                     OutlinedTextField(value = defaultFee, onValueChange = { defaultFee = it }, label = { Text("Optional Extra Fee (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    val certParsed = nextCertNo.toIntOrNull()
+                    val certError = nextCertNo.isNotBlank() && (certParsed == null || certParsed !in 1000..9999)
+                    OutlinedTextField(
+                        value = nextCertNo,
+                        onValueChange = { raw -> nextCertNo = raw.filter(Char::isDigit).take(4) },
+                        label = { Text("Next Certificate No. (1000–9999)") },
+                        isError = certError,
+                        supportingText = {
+                            Text(
+                                if (certError) "Enter a number between 1000 and 9999"
+                                else "Used automatically for each new certificate PDF (wraps 9999 → 1000)"
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(value = sampleTarget, onValueChange = { sampleTarget = it }, label = { Text("Monthly Samples Goal") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                         OutlinedTextField(value = revenueTarget, onValueChange = { revenueTarget = it }, label = { Text("Monthly Rev Goal (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
@@ -321,6 +340,11 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                     ClayButton(
                         onClick = {
                             scope.launch {
+                                val parsedCert = nextCertNo.toIntOrNull()
+                                if (nextCertNo.isNotBlank() && (parsedCert == null || parsedCert !in 1000..9999)) {
+                                    viewModel.emitToast("Next Certificate No. must be between 1000 and 9999")
+                                    return@launch
+                                }
                                 silverRate.toDoubleOrNull()?.let { viewModel.container.settingsStore.updateSilverRate(it) }
                                 viewModel.container.settingsStore.updateLabDefaults(
                                     sikaa = defaultSikaa.toDoubleOrNull() ?: 100.0,
@@ -329,8 +353,11 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                                     fee = defaultFee.toDoubleOrNull() ?: 0.0,
                                     sampleWeightG = defaultSample.toDoubleOrNull() ?: 1.0
                                 )
+                                parsedCert?.takeIf { it in 1000..9999 }?.let {
+                                    viewModel.container.settingsStore.setNextCertificateNo(it)
+                                }
                                 viewModel.container.settingsStore.updateTargets(sampleTarget.toIntOrNull() ?: 150, revenueTarget.toDoubleOrNull() ?: 25000.0)
-                                viewModel.emitToast("Sikaa defaults, rates & goals saved")
+                                viewModel.emitToast("Sikaa defaults, rates & certificate series saved")
                             }
                         },
                         color = Color(0xFF1572F5),
@@ -388,8 +415,13 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit = {}) {
                     ) {
                         Icon(Icons.Default.Contacts, null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Import All Phone Contacts")
+                        Text("Import All Mobile Contacts (Read-Only)")
                     }
+                    Text(
+                        "Reads all Gmail, SIM & phone accounts. Deleting a customer inside ChandiLab never affects your mobile contacts.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     ClayButton(
                         onClick = { backupLauncher.launch("ChandiLab_Backup_${Formatters.dayKey(System.currentTimeMillis())}.zip") },
                         color = Color(0xFF0E9F6E),

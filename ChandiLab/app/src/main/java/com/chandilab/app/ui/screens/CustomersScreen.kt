@@ -139,6 +139,11 @@ fun CustomersScreen(viewModel: MainViewModel, onCustomerClick: (Long) -> Unit) {
                     Text("Sync Phone", style = MaterialTheme.typography.labelMedium)
                 }
             }
+            Text(
+                "Read-only copy across all Gmail, SIM & phone accounts · Deleting here never deletes mobile contacts.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -296,8 +301,8 @@ fun CustomerDetailScreen(
     }
     if (showDelete) {
         ConfirmDialog(
-            "Delete ${summary.customer.name}?",
-            "This also deletes ${samples.size} associated sample(s). You can undo immediately.",
+            "Delete ${summary.customer.name} from ChandiLab?",
+            "Removes only ChandiLab's copy and ${samples.size} app sample(s). Your mobile, SIM, and Gmail contacts are never deleted or changed. You can undo immediately.",
             onConfirm = { showDelete = false; viewModel.deleteCustomer(summary.customer, onBack) },
             onDismiss = { showDelete = false }
         )

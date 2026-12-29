@@ -41,14 +41,17 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -59,6 +62,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -80,11 +84,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.chandilab.app.data.db.CustomerEntity
+import com.chandilab.app.domain.Calculations
 import com.chandilab.app.domain.Formatters
 import com.chandilab.app.domain.OrnamentTypes
 import com.chandilab.app.domain.PaymentMode
@@ -111,9 +117,11 @@ import com.chandilab.app.ui.theme.purityColor
 import com.chandilab.app.ui.viewmodel.MainViewModel
 import com.chandilab.app.ui.viewmodel.NewTestViewModel
 import com.chandilab.app.util.ContactsHelper
+import com.chandilab.app.util.DeviceContact
 import com.chandilab.app.util.ShareHelper
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,6 +147,11 @@ fun NewTestScreen(
     var tempCameraIsCert by remember { mutableStateOf(false) }
     var autoSendCertAfterCapture by remember { mutableStateOf<SampleItem?>(null) }
     var showOptionalFee by remember { mutableStateOf(false) }
+    var showAllContactsSheet by remember { mutableStateOf(false) }
+    var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
+    var loadingContacts by remember { mutableStateOf(false) }
+    var contactQuery by remember { mutableStateOf("") }
+    var selectedAccountFilter by remember { mutableStateOf<String?>(null) }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val file = tempCameraFile
@@ -185,11 +198,23 @@ fun NewTestScreen(
         }
     }
 
+    fun openAllContactsSheet() {
+        showAllContactsSheet = true
+        contactQuery = ""
+        selectedAccountFilter = null
+        loadingContacts = true
+        scope.launch {
+            deviceContacts = ContactsHelper.readAllDeviceContacts(context)
+            loadingContacts = false
+        }
+    }
+
     val contactsPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            contactPicker.launch(null)
+            openAllContactsSheet()
         } else {
-            mainViewModel.emitToast("Contacts permission needed to load phone numbers")
+            mainViewModel.emitToast("Opening system picker — allow Contacts to search all Gmail accounts")
+            contactPicker.launch(null)
         }
     }
 
@@ -203,7 +228,7 @@ fun NewTestScreen(
 
     fun launchContactPicker() {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
-        if (granted) contactPicker.launch(null)
+        if (granted) openAllContactsSheet()
         else contactsPermLauncher.launch(Manifest.permission.READ_CONTACTS)
     }
 
@@ -342,6 +367,13 @@ fun NewTestScreen(
                                         style = MaterialTheme.typography.headlineMedium,
                                         color = Color.White
                                     )
+                                    if (r.basePurityPercent > 0.0 && abs(r.touchAdjustment) >= 0.0001) {
+                                        Text(
+                                            "Base ${Formatters.purity(r.basePurityPercent)} ${Calculations.formatTouchAdjustment(r.touchAdjustment)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.85f)
+                                        )
+                                    }
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End) {
@@ -725,16 +757,39 @@ fun NewTestScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        AnimatedVisibility(visible = st.certificateRequested) {
+                            val certParsed = st.certificateNoStr.toIntOrNull()
+                            val certInvalid = st.certificateNoStr.isNotEmpty() && (certParsed == null || certParsed !in 1000..9999)
+                            OutlinedTextField(
+                                value = st.certificateNoStr,
+                                onValueChange = { raw ->
+                                    val digits = raw.filter(Char::isDigit).take(4)
+                                    viewModel.updateField { s -> s.copy(certificateNoStr = digits) }
+                                },
+                                label = { Text("Certificate Serial No. (1000–9999)") },
+                                placeholder = { Text("Auto: ${settings.nextCertificateNo}") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                isError = certInvalid,
+                                supportingText = {
+                                    Text(
+                                        if (certInvalid) "Enter a 4-digit serial number between 1000 and 9999"
+                                        else "1000–9999 series · leave blank for auto (${settings.nextCertificateNo})"
+                                    )
+                                },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
 
-            // 4. Single Sikaa Purity Calculation Card
+            // 4. Unit-less Sikaa Touch Calculator with Adjustment (+ / -)
             item {
                 AssayCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            StepHeader("4", "Sikaa Purity Test")
+                            StepHeader("4", "Sikaa Touch Calculation")
                             Icon(Icons.Default.Science, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -750,7 +805,7 @@ fun NewTestScreen(
                             OutlinedTextField(
                                 value = st.testWeightStr,
                                 onValueChange = { viewModel.updateField { s -> s.copy(testWeightStr = filterDecimal(it)) } },
-                                label = { Text("Test Wt (g) *") },
+                                label = { Text("Weight *") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 isError = st.showValidation && st.errors.testWeight != null,
                                 singleLine = true,
@@ -760,24 +815,80 @@ fun NewTestScreen(
                         OutlinedTextField(
                             value = st.chemicalReadingStr,
                             onValueChange = { viewModel.updateField { s -> s.copy(chemicalReadingStr = filterDecimal(it)) } },
-                            label = { Text("Chemical Reading *") },
+                            label = { Text("Reading *") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             isError = st.showValidation && (st.errors.chemicalReading != null || st.errors.purityRange != null),
-                            supportingText = {
-                                val err = if (st.showValidation) st.errors.chemicalReading ?: st.errors.purityRange else null
-                                if (err != null) {
-                                    Text(err, color = MaterialTheme.colorScheme.error)
-                                } else {
-                                    Text(
-                                        "Touch = (${st.sikaaStr.ifBlank { "Sikaa" }} × ${st.testWeightStr.ifBlank { "Weight" }}) ÷ ${st.chemicalReadingStr.ifBlank { "Reading" }} = ${Formatters.purity(st.liveResult.purityPercent)}",
-                                        color = if (st.liveResult.purityPercent > 0) purityColor(st.liveResult.purityPercent) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (st.liveResult.purityPercent > 0) FontWeight.SemiBold else FontWeight.Normal
-                                    )
-                                }
-                            },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = st.touchAdjustmentStr,
+                                onValueChange = { viewModel.updateField { s -> s.copy(touchAdjustmentStr = filterSignedDecimal(it)) } },
+                                label = { Text("Adjust (±)") },
+                                placeholder = { Text("+.80 / -.40") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                                isError = st.showValidation && st.errors.touchAdjustment != null,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FilterChip(
+                                    selected = st.touchAdjustmentStr.startsWith("+"),
+                                    onClick = {
+                                        viewModel.updateField { s ->
+                                            val body = s.touchAdjustmentStr.trimStart('+', '-')
+                                            s.copy(touchAdjustmentStr = "+$body")
+                                        }
+                                    },
+                                    label = { Text("+", fontWeight = FontWeight.Bold) }
+                                )
+                                FilterChip(
+                                    selected = st.touchAdjustmentStr.startsWith("-"),
+                                    onClick = {
+                                        viewModel.updateField { s ->
+                                            val body = s.touchAdjustmentStr.trimStart('+', '-')
+                                            s.copy(touchAdjustmentStr = "-$body")
+                                        }
+                                    },
+                                    label = { Text("−", fontWeight = FontWeight.Bold) }
+                                )
+                                if (st.touchAdjustmentStr.isNotEmpty()) {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { viewModel.updateField { s -> s.copy(touchAdjustmentStr = "") } },
+                                        label = { Text("0") }
+                                    )
+                                }
+                            }
+                        }
+                        val formulaErr = if (st.showValidation) {
+                            st.errors.chemicalReading ?: st.errors.touchAdjustment ?: st.errors.purityRange
+                        } else null
+                        if (formulaErr != null) {
+                            Text(formulaErr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        } else {
+                            val adjPart = if (abs(st.liveResult.touchAdjustment) >= 0.0001) {
+                                " ${Calculations.formatTouchAdjustment(st.liveResult.touchAdjustment)}"
+                            } else ""
+                            Text(
+                                "Touch = (${st.sikaaStr.ifBlank { "Sikaa" }} × ${st.testWeightStr.ifBlank { "Weight" }}) ÷ ${st.chemicalReadingStr.ifBlank { "Reading" }}$adjPart = ${Formatters.purity(st.liveResult.purityPercent)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (st.liveResult.purityPercent > 0) purityColor(st.liveResult.purityPercent) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (st.liveResult.purityPercent > 0) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                            if (abs(st.liveResult.touchAdjustment) >= 0.0001) {
+                                Text(
+                                    "Internal only: Real ${Formatters.purity(st.liveResult.basePurityPercent)}  →  ${Calculations.formatTouchAdjustment(st.liveResult.touchAdjustment)}  →  Issued ${Formatters.purity(st.liveResult.purityPercent)} (never shown on certificate or shares)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = p.gold,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -982,8 +1093,78 @@ fun NewTestScreen(
                         color = p.gold,
                         style = MaterialTheme.typography.bodyMedium
                     )
+                    if (abs(st.liveResult.touchAdjustment) >= 0.0001) {
+                        Text(
+                            "Internal: Real ${Formatters.purity(st.liveResult.basePurityPercent)} → ${Calculations.formatTouchAdjustment(st.liveResult.touchAdjustment)} → Issued ${Formatters.purity(st.liveResult.purityPercent)} (private)",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    val assignedCertNo = savedItem?.sample?.certificateNo ?: st.certificateNoStr.toIntOrNull()?.takeIf { it in 1000..9999 }
+                    if (assignedCertNo != null) {
+                        Text(
+                            "Certificate No. $assignedCertNo",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Spacer(Modifier.height(4.dp))
-                    ClayButton(
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ClayButton(
+                            onClick = {
+                                savedItem?.let { item ->
+                                    scope.launch {
+                                        val pdf = mainViewModel.generateOfficialCertificatePdf(item)
+                                        ShareHelper.shareFile(context, pdf, "application/pdf", "Official Certificate PDF")
+                                    }
+                                }
+                            },
+                            color = Color(0xFF1B7D48),
+                            cornerRadius = 12.dp,
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.PictureAsPdf, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Cert PDF", maxLines = 1, fontWeight = FontWeight.Bold)
+                        }
+                        ClayButton(
+                            onClick = {
+                                savedItem?.let { item ->
+                                    scope.launch {
+                                        val pdf = mainViewModel.generateOfficialCertificatePdf(item)
+                                        val resolvedCertNo = pdf.nameWithoutExtension.removePrefix("Certificate_").toIntOrNull()
+                                        val certItem = item.copy(
+                                            sample = item.sample.copy(
+                                                certificateNo = resolvedCertNo ?: item.sample.certificateNo ?: assignedCertNo
+                                            )
+                                        )
+                                        ShareHelper.shareFileToWhatsApp(
+                                            context = context,
+                                            file = pdf,
+                                            phone = item.customer.phone,
+                                            caption = ShareHelper.buildCertificateCaption(certItem, settings),
+                                            mimeType = "application/pdf",
+                                            title = "Send Certificate PDF"
+                                        )
+                                    }
+                                }
+                            },
+                            color = Color(0xFF0E9F6E),
+                            cornerRadius = 12.dp,
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Chat, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("WA PDF", maxLines = 1, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    OutlinedButton(
                         onClick = {
                             if (savedItem != null) {
                                 if (existingCertFile != null) {
@@ -998,13 +1179,12 @@ fun NewTestScreen(
                                 }
                             }
                         },
-                        color = Color(0xFF0E9F6E),
-                        cornerRadius = 14.dp,
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(if (existingCertFile != null) Icons.AutoMirrored.Filled.Chat else Icons.Default.CameraAlt, null, modifier = Modifier.size(18.dp))
+                        Icon(if (existingCertFile != null) Icons.AutoMirrored.Filled.Chat else Icons.Default.CameraAlt, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (existingCertFile != null) "Send Certificate on WhatsApp" else "Capture & Send Certificate", fontWeight = FontWeight.Bold)
+                        Text(if (existingCertFile != null) "Send Certificate Photo" else "Capture & Send Photo")
                     }
                     OutlinedButton(
                         onClick = {
@@ -1032,6 +1212,161 @@ fun NewTestScreen(
             }
         )
     }
+    // All-Account Read-Only Mobile Contacts Sheet (includes secondary Gmail, Phone, SIM & unnamed numbers)
+    if (showAllContactsSheet) {
+        val accountOptions = remember(deviceContacts) {
+            deviceContacts
+                .flatMap { it.accountLabel.split(" · ") }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .sorted()
+        }
+        val filteredContacts = remember(deviceContacts, contactQuery, selectedAccountFilter) {
+            val q = contactQuery.trim().lowercase()
+            deviceContacts.filter { c ->
+                val matchesAcc = selectedAccountFilter == null || c.accountLabel.contains(selectedAccountFilter!!, ignoreCase = true)
+                val matchesQ = q.isEmpty() ||
+                    c.name.lowercase().contains(q) ||
+                    c.phone.lowercase().contains(q) ||
+                    c.accountLabel.lowercase().contains(q)
+                matchesAcc && matchesQ
+            }
+        }
+        ModalBottomSheet(onDismissRequest = { showAllContactsSheet = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "All Mobile Contacts (${filteredContacts.size})",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Read-only · All Gmail, SIM & phone accounts · Never edits mobile",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = {
+                        showAllContactsSheet = false
+                        contactPicker.launch(null)
+                    }) {
+                        Text("System")
+                    }
+                }
+                OutlinedTextField(
+                    value = contactQuery,
+                    onValueChange = { contactQuery = it },
+                    placeholder = { Text("Search name, number, or Gmail account...") },
+                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                    trailingIcon = if (contactQuery.isNotEmpty()) {
+                        { IconButton(onClick = { contactQuery = "" }) { Icon(Icons.Default.Close, "Clear") } }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (accountOptions.size > 1) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            FilterChip(
+                                selected = selectedAccountFilter == null,
+                                onClick = { selectedAccountFilter = null },
+                                label = { Text("All (${deviceContacts.size})", maxLines = 1) }
+                            )
+                        }
+                        items(accountOptions) { acc ->
+                            FilterChip(
+                                selected = selectedAccountFilter == acc,
+                                onClick = { selectedAccountFilter = if (selectedAccountFilter == acc) null else acc },
+                                label = { Text(acc, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            )
+                        }
+                    }
+                }
+                when {
+                    loadingContacts -> {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(180.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    filteredContacts.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(140.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                if (deviceContacts.isEmpty()) "No mobile numbers found across accounts." else "No contacts match \"$contactQuery\".",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().height(360.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            contentPadding = PaddingValues(bottom = 16.dp)
+                        ) {
+                            items(filteredContacts, key = { "${it.name}|${it.phone}|${it.accountLabel}" }) { c ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            viewModel.selectContact(c.name, c.phone)
+                                            showCustomerSuggestions = false
+                                            showAllContactsSheet = false
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            c.name,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            c.phone,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (c.accountLabel.isNotBlank()) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            c.accountLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(color = p.dividerSubtle)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
 }
 
 @Composable
@@ -1047,8 +1382,19 @@ private fun StepHeader(step: String, title: String) {
     }
 }
 
-private fun filterDecimal(input: String): String {
+internal fun filterDecimal(input: String): String {
     val cleaned = input.filter { it.isDigit() || it == '.' }
     val firstDot = cleaned.indexOf('.')
     return if (firstDot == -1) cleaned else cleaned.substring(0, firstDot + 1) + cleaned.substring(firstDot + 1).replace(".", "")
+}
+
+internal fun filterSignedDecimal(input: String): String {
+    val trimmed = input.trim()
+    val sign = when {
+        trimmed.startsWith("+") -> "+"
+        trimmed.startsWith("-") -> "-"
+        else -> ""
+    }
+    val unsigned = trimmed.drop(sign.length)
+    return sign + filterDecimal(unsigned)
 }

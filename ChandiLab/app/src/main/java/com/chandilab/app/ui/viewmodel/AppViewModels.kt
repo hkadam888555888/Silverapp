@@ -291,15 +291,15 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
 
     fun importAllContacts(context: Context) {
         viewModelScope.launch {
-            val contacts = ContactsHelper.readAllPhoneContacts(context)
+            val contacts = ContactsHelper.readAllDeviceContacts(context)
             if (contacts.isEmpty()) {
-                _toastMessage.tryEmit("No phone contacts found")
+                _toastMessage.tryEmit("No contacts found across phone, SIM or Gmail accounts")
                 return@launch
             }
-            val added = repo.importContacts(contacts)
+            val added = repo.importContacts(contacts.map { it.name to it.phone })
             _toastMessage.tryEmit(
-                if (added > 0) "Imported $added new contact(s) from phone"
-                else "All phone contacts are already synced"
+                if (added > 0) "Copied $added contact(s) from all phone & Gmail accounts (read-only)"
+                else "All contacts across phone & Gmail accounts are already synced"
             )
         }
     }
@@ -327,6 +327,25 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
     fun upsertDaybook(daybook: DaybookEntity) { viewModelScope.launch { repo.upsertDaybook(daybook); _toastMessage.tryEmit(if (daybook.isClosed) "Daybook closed" else "Daybook updated") } }
     fun clearAllDemoData() { viewModelScope.launch { repo.clearAllData(); _toastMessage.tryEmit("All data cleared") } }
     fun emitToast(msg: String) { _toastMessage.tryEmit(msg) }
+
+    suspend fun generateOfficialCertificatePdf(item: SampleItem): File {
+        val certNo = repo.ensureCertificateNo(item.id)
+        val updatedItem = item.copy(
+            sample = item.sample.copy(certificateNo = certNo, certificateRequested = true)
+        )
+        return container.pdfGenerator.generateOfficialCertificate(updatedItem, settings.value, certNo)
+    }
+
+    fun updateSampleCertificateNo(sampleId: Long, certNo: Int) {
+        if (certNo !in 1000..9999) {
+            _toastMessage.tryEmit("Certificate No. must be between 1000 and 9999")
+            return
+        }
+        viewModelScope.launch {
+            repo.updateCertificateNo(sampleId, certNo)
+            _toastMessage.tryEmit("Certificate No. updated to $certNo")
+        }
+    }
 
     private fun applyFilter(list: List<SampleItem>, f: SampleFilter): List<SampleItem> {
         val q = f.query.trim().lowercase()

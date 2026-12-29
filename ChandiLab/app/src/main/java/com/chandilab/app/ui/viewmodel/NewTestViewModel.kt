@@ -35,12 +35,14 @@ data class NewTestUiState(
     val pieces: Int = 1,
     val grossWeightStr: String = "",
     val certificateRequested: Boolean = false,
+    val certificateNoStr: String = "",
     val keptByLabStr: String = "2.500",
     val defaultKeptTestOnlyG: Double = 2.5,
     val defaultKeptWithCertG: Double = 4.5,
     val sikaaStr: String = "100",
-    val testWeightStr: String = "1.000",
+    val testWeightStr: String = "1",
     val chemicalReadingStr: String = "",
+    val touchAdjustmentStr: String = "",
     val testingFeeStr: String = "0",
     val amountPaidStr: String = "0",
     val paymentMode: PaymentMode = PaymentMode.CASH,
@@ -92,8 +94,8 @@ class NewTestViewModel(
                 else -> {
                     val feeStr = formatMoneyInput(settings.defaultTestingFee)
                     _state.value = _state.value.copy(
-                        sikaaStr = formatSikaaInput(settings.defaultSikaa),
-                        testWeightStr = Formatters.gramsPlain(settings.defaultSampleWeightG),
+                        sikaaStr = Formatters.plainNumber(settings.defaultSikaa),
+                        testWeightStr = Formatters.plainNumber(settings.defaultSampleWeightG),
                         keptByLabStr = Formatters.gramsPlain(settings.defaultKeptTestOnlyG),
                         defaultKeptTestOnlyG = settings.defaultKeptTestOnlyG,
                         defaultKeptWithCertG = settings.defaultKeptWithCertG,
@@ -132,12 +134,14 @@ class NewTestViewModel(
             pieces = s.pieces,
             grossWeightStr = Formatters.gramsPlain(s.grossWeightG),
             certificateRequested = s.certificateRequested,
+            certificateNoStr = if (!isDuplicate && s.certificateNo != null) s.certificateNo.toString() else "",
             keptByLabStr = Formatters.gramsPlain(s.keptByLabG),
             defaultKeptTestOnlyG = defaultTestOnlyG,
             defaultKeptWithCertG = defaultWithCertG,
-            sikaaStr = formatSikaaInput(if (s.sikaaValue > 0.0) s.sikaaValue else defaultSikaa),
-            testWeightStr = Formatters.gramsPlain(testWt),
-            chemicalReadingStr = if (!isDuplicate && s.chemicalReading > 0.0) Formatters.gramsPlain(s.chemicalReading) else "",
+            sikaaStr = Formatters.plainNumber(if (s.sikaaValue > 0.0) s.sikaaValue else defaultSikaa),
+            testWeightStr = Formatters.plainNumber(testWt),
+            chemicalReadingStr = if (!isDuplicate && s.chemicalReading > 0.0) Formatters.plainNumber(s.chemicalReading) else "",
+            touchAdjustmentStr = if (!isDuplicate && s.touchAdjustment != 0.0) Calculations.formatTouchAdjustment(s.touchAdjustment) else "",
             testingFeeStr = formatMoneyInput(s.testingFee),
             amountPaidStr = formatMoneyInput(s.amountPaid),
             paymentMode = PaymentMode.fromString(s.paymentMode),
@@ -167,12 +171,14 @@ class NewTestViewModel(
             pieces = savedStateHandle["pieces"] ?: 1,
             grossWeightStr = savedStateHandle["grossWeightStr"] ?: "",
             certificateRequested = savedStateHandle["certificateRequested"] ?: false,
+            certificateNoStr = savedStateHandle["certificateNoStr"] ?: "",
             keptByLabStr = savedStateHandle["keptByLabStr"] ?: Formatters.gramsPlain(defaultTestOnlyG),
             defaultKeptTestOnlyG = defaultTestOnlyG,
             defaultKeptWithCertG = defaultWithCertG,
             sikaaStr = savedStateHandle["sikaaStr"] ?: "100",
-            testWeightStr = savedStateHandle["testWeightStr"] ?: "1.000",
+            testWeightStr = savedStateHandle["testWeightStr"] ?: "1",
             chemicalReadingStr = savedStateHandle["chemicalReadingStr"] ?: "",
+            touchAdjustmentStr = savedStateHandle["touchAdjustmentStr"] ?: "",
             testingFeeStr = savedStateHandle["testingFeeStr"] ?: "0",
             amountPaidStr = savedStateHandle["amountPaidStr"] ?: "0",
             paymentMode = PaymentMode.fromString(savedStateHandle["paymentMode"] ?: "CASH"),
@@ -195,10 +201,12 @@ class NewTestViewModel(
         savedStateHandle["pieces"] = st.pieces
         savedStateHandle["grossWeightStr"] = st.grossWeightStr
         savedStateHandle["certificateRequested"] = st.certificateRequested
+        savedStateHandle["certificateNoStr"] = st.certificateNoStr
         savedStateHandle["keptByLabStr"] = st.keptByLabStr
         savedStateHandle["sikaaStr"] = st.sikaaStr
         savedStateHandle["testWeightStr"] = st.testWeightStr
         savedStateHandle["chemicalReadingStr"] = st.chemicalReadingStr
+        savedStateHandle["touchAdjustmentStr"] = st.touchAdjustmentStr
         savedStateHandle["testingFeeStr"] = st.testingFeeStr
         savedStateHandle["amountPaidStr"] = st.amountPaidStr
         savedStateHandle["paymentMode"] = st.paymentMode.name
@@ -255,8 +263,9 @@ class NewTestViewModel(
                 grossWeightStr = Formatters.gramsPlain(s.grossWeightG),
                 certificateRequested = s.certificateRequested,
                 keptByLabStr = Formatters.gramsPlain(s.keptByLabG),
-                testWeightStr = Formatters.gramsPlain(testWt),
-                chemicalReadingStr = ""
+                testWeightStr = Formatters.plainNumber(testWt),
+                chemicalReadingStr = "",
+                touchAdjustmentStr = ""
             )
         }
     }
@@ -320,8 +329,8 @@ class NewTestViewModel(
         allSamplesCache = repo.sampleItemsFlow.first()
         val feeStr = formatMoneyInput(settings.defaultTestingFee)
         _state.value = NewTestUiState(
-            sikaaStr = formatSikaaInput(settings.defaultSikaa),
-            testWeightStr = Formatters.gramsPlain(settings.defaultSampleWeightG),
+            sikaaStr = Formatters.plainNumber(settings.defaultSikaa),
+            testWeightStr = Formatters.plainNumber(settings.defaultSampleWeightG),
             keptByLabStr = Formatters.gramsPlain(settings.defaultKeptTestOnlyG),
             defaultKeptTestOnlyG = settings.defaultKeptTestOnlyG,
             defaultKeptWithCertG = settings.defaultKeptWithCertG,
@@ -346,7 +355,9 @@ class NewTestViewModel(
         _state.value = refreshed.copy(isSaving = true)
         viewModelScope.launch {
             val r = refreshed.liveResult
-            val testWt = refreshed.testWeightStr.toDoubleOrNull() ?: 0.0
+            val testWt = Calculations.parseFiniteDouble(refreshed.testWeightStr) ?: 0.0
+            val grossVal = Calculations.parseFiniteDouble(refreshed.grossWeightStr) ?: 0.0
+            val adjVal = Calculations.parseSignedAdjustment(refreshed.touchAdjustmentStr) ?: 0.0
             val savedId = repo.saveSampleWithImages(
                 existingSampleId = refreshed.editingSampleId,
                 existingReportNo = refreshed.editingReportNo,
@@ -362,15 +373,17 @@ class NewTestViewModel(
                         ornamentType = refreshed.effectiveOrnamentType,
                         description = refreshed.description.trim(),
                         pieces = refreshed.pieces,
-                        grossWeightG = refreshed.grossWeightStr.toDoubleOrNull() ?: 0.0,
-                        sampleTakenG = testWt,
+                        grossWeightG = grossVal,
+                        sampleTakenG = if (grossVal > 0.0 && testWt > grossVal) 0.0 else testWt,
                         keptByLabG = refreshed.keptByLabStr.toDoubleOrNull() ?: 0.0,
                         testMode = TestMode.SIKAA_TITRATION.name,
                         beforeTestWeightG = testWt,
                         afterTestPureSilverG = 0.0,
-                        sikaaValue = refreshed.sikaaStr.toDoubleOrNull() ?: 100.0,
-                        chemicalReading = refreshed.chemicalReadingStr.toDoubleOrNull() ?: 0.0,
+                        sikaaValue = Calculations.parseFiniteDouble(refreshed.sikaaStr) ?: 100.0,
+                        chemicalReading = Calculations.parseFiniteDouble(refreshed.chemicalReadingStr) ?: 0.0,
                         certificateRequested = refreshed.certificateRequested,
+                        touchAdjustment = adjVal,
+                        certificateNo = refreshed.certificateNoStr.toIntOrNull()?.takeIf { it in 1000..9999 },
                         purityPercent = r.purityPercent,
                         fineSilverG = r.fineSilverG,
                         testingFee = refreshed.testingFeeStr.toDoubleOrNull() ?: 0.0,
@@ -383,7 +396,17 @@ class NewTestViewModel(
                 },
                 pendingImages = refreshed.images
             )
-            _state.value = _state.value.copy(isSaving = false, savedSampleId = savedId)
+            if (refreshed.certificateRequested) {
+                val preferred = refreshed.certificateNoStr.toIntOrNull()?.takeIf { it in 1000..9999 }
+                val assignedNo = repo.ensureCertificateNo(savedId, preferred)
+                _state.value = _state.value.copy(
+                    certificateNoStr = assignedNo.toString(),
+                    isSaving = false,
+                    savedSampleId = savedId
+                )
+            } else {
+                _state.value = _state.value.copy(isSaving = false, savedSampleId = savedId)
+            }
         }
     }
 
@@ -394,14 +417,15 @@ class NewTestViewModel(
             ornamentType = st.effectiveOrnamentType,
             pieces = st.pieces,
             grossWeightStr = st.grossWeightStr,
-            sampleTakenStr = st.testWeightStr,
+            sampleTakenStr = "",
             keptByLabStr = st.keptByLabStr,
             sikaaStr = st.sikaaStr,
             testWeightStr = st.testWeightStr,
             chemicalReadingStr = st.chemicalReadingStr,
             testingFeeStr = st.testingFeeStr,
             amountPaidStr = st.amountPaidStr,
-            silverRatePerGram = st.silverRatePerGram
+            silverRatePerGram = st.silverRatePerGram,
+            touchAdjustmentStr = st.touchAdjustmentStr
         )
         _state.value = st.copy(errors = errors, liveResult = result)
     }

@@ -4,11 +4,14 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import com.chandilab.app.R
 import com.chandilab.app.data.db.ExpenseEntity
 import com.chandilab.app.domain.AppSettings
+import com.chandilab.app.domain.Calculations
 import com.chandilab.app.domain.Formatters
 import com.chandilab.app.domain.OrnamentStat
 import com.chandilab.app.domain.PeriodStats
@@ -19,6 +22,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class PdfReportGenerator(private val context: Context) {
     private val reportsDir: File
@@ -45,6 +55,402 @@ class PdfReportGenerator(private val context: Context) {
         this.color = color
         style = Paint.Style.STROKE
         strokeWidth = width
+    }
+
+    /**
+     * Generates a 1:1 digital PDF replica of the official SANDESH SILVER TOUCH REFINERY
+     * "Silver Sample Certificate" filled dynamically with the sample details, 4-digit
+     * serial number (1000..9999), date stamp, and XX.YY purity stamp.
+     */
+    suspend fun generateOfficialCertificate(
+        item: SampleItem,
+        settings: AppSettings,
+        certificateNo: Int
+    ): File = withContext(Dispatchers.IO) {
+        val pageW = 600
+        val pageH = 800
+        val doc = PdfDocument()
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, 1).create())
+        val c = page.canvas
+
+        val green = Color.parseColor("#1B7D48")
+        val red = Color.parseColor("#B82B24")
+        val sealRed = Color.parseColor("#A92622")
+        val stampRed = Color.parseColor("#C42E2A")
+        val inkBlue = Color.parseColor("#193A8E")
+        val paper = Color.parseColor("#FAFBF9")
+        val darkInk = Color.parseColor("#1B2026")
+
+        // Paper background
+        c.drawRect(0f, 0f, pageW.toFloat(), pageH.toFloat(), fillPaint(paper))
+
+        // Classic double forest-green border
+        c.drawRect(24f, 24f, 576f, 776f, strokePaint(green, 3.8f))
+        c.drawRect(31.5f, 31.5f, 568.5f, 768.5f, strokePaint(green, 1.4f))
+
+        // Top Gujarati blessings
+        val mantraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = sealRed
+            textSize = 13.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.LEFT
+        }
+        c.drawText("|| સિદ્ધનાથ પ્રસન્ન ||", 46f, 58f, mantraPaint)
+        mantraPaint.textAlign = Paint.Align.RIGHT
+        c.drawText("|| ગણેશ પ્રસન્ન ||", 554f, 58f, mantraPaint)
+
+        // Hero semi-circular red arch ("SANDESH")
+        val cx = 300f
+        val archBaseY = 232f
+        val outerR = 166f
+        val innerR = 114f
+        val outerOval = RectF(cx - outerR, archBaseY - outerR, cx + outerR, archBaseY + outerR)
+        val innerOval = RectF(cx - innerR, archBaseY - innerR, cx + innerR, archBaseY + innerR)
+        val archPath = Path().apply {
+            arcTo(outerOval, 180f, 180f, true)
+            lineTo(cx + innerR, archBaseY)
+            arcTo(innerOval, 0f, -180f, false)
+            close()
+        }
+        c.drawPath(archPath, fillPaint(red))
+
+        // Curved white serif letters "SANDESH" inside the arch band
+        val archLetterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 44f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        drawArchLetters(c, "SANDESH", cx, archBaseY, 140f, 198f, 342f, archLetterPaint)
+
+        // Exact extracted eagle emblem inside the arch
+        try {
+            val eagleOpts = BitmapFactory.Options().apply { inScaled = false }
+            BitmapFactory.decodeResource(context.resources, R.drawable.str_eagle, eagleOpts)?.let { eagle ->
+                val targetW = 108f
+                val targetH = targetW * (eagle.height.toFloat() / eagle.width.coerceAtLeast(1).toFloat())
+                val left = cx - targetW / 2f
+                val top = 203f - targetH
+                val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                c.drawBitmap(eagle, null, RectF(left, top, left + targetW, top + targetH), bmpPaint)
+                eagle.recycle()
+            }
+        } catch (_: Exception) {
+            // Leave arch center clean if resource decoding fails
+        }
+
+        // Crisp "STR" rectangular emblem box right under the eagle
+        val strRect = RectF(268f, 206f, 332f, 231f)
+        c.drawRect(strRect, fillPaint(paper))
+        c.drawRect(strRect, strokePaint(red, 1.8f))
+        val strPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = red
+            textSize = 18.5f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            letterSpacing = 0.08f
+        }
+        c.drawText("STR", cx, 225.5f, strPaint)
+
+        // "SILVER TOUCH REFINERY" full red-bordered box
+        val titleBox = RectF(84f, 236f, 516f, 275f)
+        c.drawRect(titleBox, fillPaint(paper))
+        c.drawRect(titleBox, strokePaint(red, 1.9f))
+        val refineryTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = red
+            textSize = 27f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            letterSpacing = 0.03f
+        }
+        c.drawText("SILVER TOUCH REFINERY", cx, 265f, refineryTitle)
+
+        // Address line in bold forest green
+        val addrPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = green
+            textSize = 15.6f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        c.drawText("Sant Kabir Road, 1, Bramhaniyapara, RAJKOT-360 003.", cx, 300f, addrPaint)
+
+        // Serial No. (1000..9999) — left
+        val labelGreenBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = green
+            textSize = 19.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        c.drawText("No.", 50f, 374f, labelGreenBold)
+
+        val safeCertNo = certificateNo.coerceIn(1000, 9999)
+        val serialStampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = stampRed
+            alpha = 232
+            textSize = 24f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            letterSpacing = 0.08f
+        }
+        c.drawText(safeCertNo.toString().padStart(4, '0'), 93f, 374f, serialStampPaint)
+
+        // Center circular Rajkot Silver Touch Association Seal (vector crisp)
+        drawAssociationSeal(c, cx, 366f, 54f, 34.5f, sealRed, green, paper)
+
+        // Date stamp — right (angled slightly like real rubber stamp)
+        c.drawText("Dt.", 370f, 374f, labelGreenBold)
+        val dateStampText = SimpleDateFormat("d MMM yyyy", Locale.US)
+            .format(Date(item.sample.createdAt))
+            .uppercase(Locale.US)
+        val dateStampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = stampRed
+            alpha = 228
+            textSize = 21.5f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            letterSpacing = 0.04f
+        }
+        while (dateStampPaint.measureText(dateStampText) > 136f && dateStampPaint.textSize > 14f) {
+            dateStampPaint.textSize -= 0.5f
+        }
+        c.save()
+        c.rotate(4.5f, 476f, 366f)
+        c.drawText(dateStampText, 476f, 373f, dateStampPaint)
+        c.restore()
+
+        // "Silver Sample Certificate" red oval pill outline
+        val pillRect = RectF(108f, 434f, 492f, 469f)
+        c.drawRoundRect(pillRect, 24f, 24f, strokePaint(red, 2.2f))
+        val certTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = red
+            textSize = 23.5f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        c.drawText("Silver Sample Certificate", cx, 459.5f, certTitlePaint)
+
+        // Script/italic green body labels matching physical slip
+        val bodyGreen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = green
+            textSize = 21f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+        }
+        val lineGreen = strokePaint(green, 1.4f)
+        val blueInk = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkBlue
+            textSize = 21.5f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+        }
+
+        // Line 1: Certified that the fineness of the Sample of
+        c.drawText("Certified that the fineness of the Sample of", 54f, 504f, bodyGreen)
+
+        // Line 2 & 3: Silver described as ________________ (blue ink dynamic ornament + optional description)
+        c.drawText("Silver described as", 54f, 542f, bodyGreen)
+        c.drawLine(244f, 545f, 546f, 545f, lineGreen)
+        c.drawLine(54f, 583f, 546f, 583f, lineGreen)
+
+        val descText = listOf(
+            item.sample.ornamentType.trim(),
+            item.sample.description.trim().takeIf { it.isNotEmpty() }
+        ).filterNotNull().joinToString(" - ")
+            .ifBlank { "Silver Sample" }
+
+        val (firstLine, overflowLine) = splitForLineWidth(descText, 286f, blueInk)
+        c.drawText(firstLine, 256f, 540f, blueInk)
+        if (overflowLine.isNotEmpty()) {
+            c.drawText(overflowLine, 64f, 578f, blueInk)
+        }
+
+        // Line 4: By the tenders Shri ________________ (blue ink customer name)
+        c.drawText("By the tenders Shri", 54f, 620f, bodyGreen)
+        c.drawLine(238f, 623f, 546f, 623f, lineGreen)
+        val custName = item.customer.name.trim().ifBlank { "—" }
+        val custPaint = Paint(blueInk)
+        while (custPaint.measureText(custName) > 290f && custPaint.textSize > 14f) {
+            custPaint.textSize -= 0.8f
+        }
+        c.drawText(custName, 250f, 618f, custPaint)
+
+        // Line 5 (left): received ________   (right): big green rounded stamp box
+        c.drawText("received", 54f, 676f, bodyGreen)
+        c.drawLine(140f, 679f, 276f, 679f, lineGreen)
+        val touchPlain = String.format(Locale.US, "%.2f", item.sample.purityPercent.coerceAtLeast(0.0))
+        val smallTouchPaint = Paint(blueInk).apply {
+            textAlign = Paint.Align.CENTER
+            textSize = 20.5f
+        }
+        c.drawText(touchPlain, 208f, 674f, smallTouchPaint)
+
+        // Rounded green result box with authentic red "XX.YY" stamp
+        val boxRect = RectF(286f, 636f, 546f, 698f)
+        c.drawRoundRect(boxRect, 11f, 11f, strokePaint(green, 2.1f))
+        val stampTouchText = formatStampTouch(item.sample.purityPercent)
+        val bigStampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = stampRed
+            alpha = 235
+            textSize = 40f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            letterSpacing = 0.08f
+        }
+        c.drawText(stampTouchText, boxRect.centerX() - 4f, boxRect.centerY() + 14f, bigStampPaint)
+
+        // Subtle red corner bracket mimicking physical numbering/rubber stamp edge on right
+        val edgeStamp = strokePaint(stampRed, 2.2f).apply { alpha = 155 }
+        c.drawLine(boxRect.right - 22f, boxRect.bottom - 12f, boxRect.right - 12f, boxRect.bottom - 12f, edgeStamp)
+        c.drawLine(boxRect.right - 12f, boxRect.bottom - 38f, boxRect.right - 12f, boxRect.bottom - 12f, edgeStamp)
+
+        // Line 6: was on assay found to be
+        c.drawText("was on assay found to be", 54f, 712f, bodyGreen)
+
+        // Footer: For, SANDESH TOUCH REFINERY
+        val forPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = red
+            textSize = 15.8f
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        c.drawText("For, SANDESH TOUCH REFINERY", 538f, 731f, forPaint)
+
+        // Bottom disclaimer line
+        val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = darkInk
+            textSize = 14.5f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        c.drawText("We are responsible our Samples not for the whole lot", cx, 756f, discPaint)
+
+        doc.finishPage(page)
+        val outFile = File(reportsDir, "Certificate_${safeCertNo}.pdf")
+        FileOutputStream(outFile).use { doc.writeTo(it) }
+        doc.close()
+        outFile
+    }
+
+    private fun drawArchLetters(
+        canvas: android.graphics.Canvas,
+        text: String,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        startDeg: Float,
+        endDeg: Float,
+        paint: Paint
+    ) {
+        if (text.isEmpty()) return
+        val step = if (text.length == 1) 0f else (endDeg - startDeg) / (text.length - 1)
+        val fm = paint.fontMetrics
+        val textOffsetY = -(fm.ascent + fm.descent) / 2f
+        text.forEachIndexed { idx, ch ->
+            val deg = startDeg + idx * step
+            val rad = Math.toRadians(deg.toDouble())
+            val x = cx + (radius * cos(rad)).toFloat()
+            val y = cy + (radius * sin(rad)).toFloat()
+            canvas.save()
+            canvas.translate(x, y)
+            canvas.rotate(deg + 90f)
+            canvas.drawText(ch.toString(), 0f, textOffsetY, paint)
+            canvas.restore()
+        }
+    }
+
+    private fun drawAssociationSeal(
+        canvas: android.graphics.Canvas,
+        cx: Float,
+        cy: Float,
+        outerR: Float,
+        innerR: Float,
+        sealRed: Int,
+        flaskGreen: Int,
+        paperColor: Int
+    ) {
+        canvas.drawCircle(cx, cy, outerR, fillPaint(sealRed))
+        canvas.drawCircle(cx, cy, innerR, fillPaint(paperColor))
+
+        // Upper arc path for curved Gujarati association name
+        val textR = (outerR + innerR) / 2f - 1.5f
+        val textOval = RectF(cx - textR, cy - textR, cx + textR, cy + textR)
+        val textArc = Path().apply {
+            addArc(textOval, 148f, 244f)
+        }
+        val gujSealPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 10.6f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawTextOnPath("રાજકોટ સિલ્વર ટચ એસોસીએશન", textArc, 0f, 3.2f, gujSealPaint)
+
+        // Bottom "• 033 •" stamp number inside ring
+        val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 12f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            letterSpacing = 0.05f
+        }
+        canvas.drawText("033", cx, cy + outerR - 5.2f, numPaint)
+        canvas.drawCircle(cx - 18.5f, cy + outerR - 9.2f, 2.3f, fillPaint(Color.WHITE))
+        canvas.drawCircle(cx + 18.5f, cy + outerR - 9.2f, 2.3f, fillPaint(Color.WHITE))
+
+        // Inner forest-green conical lab flask with graduated lines and Y-fork dropper rod
+        val fStroke = strokePaint(flaskGreen, 2.0f).apply {
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val flaskPath = Path().apply {
+            moveTo(cx - 6.5f, cy - 16f)
+            lineTo(cx + 6.5f, cy - 16f)
+            moveTo(cx - 5f, cy - 16f)
+            lineTo(cx - 5f, cy - 6f)
+            lineTo(cx - 18f, cy + 16f)
+            quadTo(cx - 19f, cy + 21f, cx - 13f, cy + 21f)
+            lineTo(cx + 13f, cy + 21f)
+            quadTo(cx + 19f, cy + 21f, cx + 18f, cy + 16f)
+            lineTo(cx + 5f, cy - 6f)
+            lineTo(cx + 5f, cy - 16f)
+        }
+        canvas.drawPath(flaskPath, fStroke)
+
+        // Graduated liquid lines inside lower bulb
+        val thinFlask = strokePaint(flaskGreen, 1.3f)
+        canvas.drawLine(cx - 10.5f, cy + 5f, cx + 10.5f, cy + 5f, thinFlask)
+        canvas.drawLine(cx - 13.5f, cy + 10.5f, cx + 13.5f, cy + 10.5f, thinFlask)
+        canvas.drawLine(cx - 16f, cy + 15.8f, cx + 16f, cy + 15.8f, thinFlask)
+
+        // Vertical glass stirrer rod with slight Y-fork top
+        canvas.drawLine(cx, cy - 23f, cx, cy + 20.5f, strokePaint(flaskGreen, 1.8f))
+        canvas.drawLine(cx - 8f, cy - 23.5f, cx, cy - 18.5f, strokePaint(flaskGreen, 1.6f))
+        canvas.drawLine(cx + 8f, cy - 23.5f, cx, cy - 18.5f, strokePaint(flaskGreen, 1.6f))
+    }
+
+    private fun formatStampTouch(purityPercent: Double): String {
+        val safe = if (purityPercent.isFinite()) purityPercent.coerceAtLeast(0.0) else 0.0
+        val totalHundredths = (safe * 100.0).roundToInt()
+        val whole = totalHundredths / 100
+        val frac = totalHundredths % 100
+        return "${whole.toString().padStart(2, '0')}.${frac.toString().padStart(2, '0')}"
+    }
+
+    private fun splitForLineWidth(text: String, maxWidth: Float, paint: Paint): Pair<String, String> {
+        if (paint.measureText(text) <= maxWidth) return text to ""
+        val words = text.split(" ")
+        val first = StringBuilder()
+        var idx = 0
+        while (idx < words.size) {
+            val candidate = if (first.isEmpty()) words[idx] else "$first ${words[idx]}"
+            if (paint.measureText(candidate) <= maxWidth) {
+                first.clear(); first.append(candidate)
+                idx++
+            } else break
+        }
+        return if (first.isEmpty()) {
+            var cut = text.length
+            while (cut > 1 && paint.measureText(text.substring(0, cut)) > maxWidth) cut--
+            text.substring(0, cut) to text.substring(cut).trim()
+        } else {
+            first.toString() to words.subList(idx, words.size).joinToString(" ")
+        }
     }
 
     suspend fun generateSampleReport(item: SampleItem, settings: AppSettings): File = withContext(Dispatchers.IO) {
@@ -120,24 +526,21 @@ class PdfReportGenerator(private val context: Context) {
         c.drawText("ASSAY & WEIGHT BREAKDOWN", 36f, y, paint(royalBlue, 10f, true))
         y += 10f
         val assayRows = when (item.sample.testMode) {
-            "SIKAA_TITRATION" -> listOf(
-                "Sikaa Factor" to String.format("%.2f", item.sample.sikaaValue),
-                "Test Weight Used" to Formatters.grams(item.sample.beforeTestWeightG.takeIf { it > 0.0 } ?: item.sample.sampleTakenG),
-                "Chemical Reading" to String.format("%.3f", item.sample.chemicalReading),
-                "Formula" to "Touch = (Sikaa × Weight) ÷ Reading"
-            )
             "WEIGHT_BASED" -> listOf(
                 "Weight Before Test" to Formatters.grams(item.sample.beforeTestWeightG),
                 "Pure Silver After Test" to Formatters.grams(item.sample.afterTestPureSilverG)
             )
             else -> emptyList()
         }
-        val rows = listOf(
-            "Gross Ornament Weight" to Formatters.grams(item.sample.grossWeightG),
-            "Sample Taken for Test" to Formatters.grams(item.sample.sampleTakenG),
-            "Silver Retained by Lab ($certLabel)" to Formatters.grams(item.sample.keptByLabG),
-            "Returned to Customer" to Formatters.grams(item.returnedToCustomerG)
-        ) + assayRows
+        val baseWeightRows = buildList {
+            add("Gross Ornament Weight" to Formatters.grams(item.sample.grossWeightG))
+            if (item.sample.testMode != "SIKAA_TITRATION" && item.sample.sampleTakenG > 0.0) {
+                add("Sample Taken for Test" to Formatters.grams(item.sample.sampleTakenG))
+            }
+            add("Silver Retained by Lab ($certLabel)" to Formatters.grams(item.sample.keptByLabG))
+            add("Returned to Customer" to Formatters.grams(item.returnedToCustomerG))
+        }
+        val rows = baseWeightRows + assayRows
 
         val rowH = 21f
         rows.forEachIndexed { idx, (label, value) ->

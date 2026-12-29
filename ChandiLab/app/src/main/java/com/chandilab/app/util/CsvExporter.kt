@@ -12,8 +12,8 @@ class CsvExporter {
 
     fun samplesToCsv(samples: List<SampleItem>): String = buildString {
         appendLine(
-            "ReportNo,Date,Customer,Phone,Village,OrnamentType,Description,Pieces,CertificateRequested," +
-                "GrossWeightG,SampleTakenG,KeptByLabG,ReturnedG,TestMode,Sikaa,ChemicalReading," +
+            "ReportNo,CertificateNo,Date,Customer,Phone,Village,OrnamentType,Description,Pieces,CertificateRequested," +
+                "GrossWeightG,SampleTakenG,KeptByLabG,ReturnedG,TestMode,Sikaa,ChemicalReading,RealTouchPercent,TouchAdjustment," +
                 "TouchPercent,FineSilverG,RetainedSilverValue,TestingFee,AmountPaid,AmountDue,PaymentMode,TestedBy,Notes"
         )
         samples.forEach { item ->
@@ -21,12 +21,14 @@ class CsvExporter {
             val c = item.customer
             appendLine(
                 listOf(
-                    s.reportNo, Formatters.date(s.createdAt), c.name, c.phone, c.village,
+                    s.reportNo, s.certificateNo?.toString() ?: "", Formatters.date(s.createdAt), c.name, c.phone, c.village,
                     s.ornamentType, s.description, s.pieces.toString(),
                     if (s.certificateRequested) "Yes" else "No",
                     Formatters.gramsPlain(s.grossWeightG), Formatters.gramsPlain(s.sampleTakenG),
                     Formatters.gramsPlain(s.keptByLabG), Formatters.gramsPlain(item.returnedToCustomerG),
-                    s.testMode, String.format("%.2f", s.sikaaValue), String.format("%.3f", s.chemicalReading),
+                    s.testMode, Formatters.plainNumber(s.sikaaValue), Formatters.plainNumber(s.chemicalReading),
+                    String.format("%.2f", item.realPurityPercent),
+                    String.format("%.2f", s.touchAdjustment),
                     String.format("%.2f", s.purityPercent), Formatters.gramsPlain(s.fineSilverG),
                     String.format("%.2f", item.retainedSilverValue),
                     String.format("%.2f", s.testingFee), String.format("%.2f", s.amountPaid),

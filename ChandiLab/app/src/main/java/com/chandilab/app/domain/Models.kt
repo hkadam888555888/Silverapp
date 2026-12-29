@@ -112,7 +112,9 @@ data class LiveCalculationResult(
     val retainedSilverValue: Double,
     val sampleRevenue: Double,
     val amountDue: Double,
-    val isValid: Boolean
+    val isValid: Boolean,
+    val basePurityPercent: Double = 0.0,
+    val touchAdjustment: Double = 0.0
 )
 
 data class ValidationErrors(
@@ -125,6 +127,7 @@ data class ValidationErrors(
     val sikaa: String? = null,
     val testWeight: String? = null,
     val chemicalReading: String? = null,
+    val touchAdjustment: String? = null,
     val purityRange: String? = null,
     val testingFee: String? = null,
     val amountPaid: String? = null
@@ -132,7 +135,7 @@ data class ValidationErrors(
     val hasErrors: Boolean
         get() = listOf(
             customerName, ornamentType, pieces, grossWeight, sampleTaken,
-            keptByLab, sikaa, testWeight, chemicalReading, purityRange, testingFee, amountPaid
+            keptByLab, sikaa, testWeight, chemicalReading, touchAdjustment, purityRange, testingFee, amountPaid
         ).any { it != null }
 }
 
@@ -162,6 +165,21 @@ data class SampleItem(
             else -> PaymentStatus.PENDING
         }
     val purityBand: PurityBand get() = Calculations.purityBandFor(sample.purityPercent)
+    val hasTouchAdjustment: Boolean
+        get() = kotlin.math.abs(sample.touchAdjustment) >= 0.0001
+    val realPurityPercent: Double
+        get() {
+            if (sample.testMode == "SIKAA_TITRATION" &&
+                sample.sikaaValue > 0.0 &&
+                sample.chemicalReading > 0.0
+            ) {
+                val wt = sample.beforeTestWeightG.takeIf { it > 0.0 } ?: sample.sampleTakenG
+                if (wt > 0.0) {
+                    return Calculations.touchFromSikaa(sample.sikaaValue, wt, sample.chemicalReading)
+                }
+            }
+            return (sample.purityPercent - sample.touchAdjustment).coerceAtLeast(0.0)
+        }
 }
 
 data class SampleFilter(
@@ -305,7 +323,8 @@ data class AppSettings(
     val pinEnabled: Boolean = false,
     val pinHash: String = "",
     val pinSalt: String = "",
-    val seedInitialized: Boolean = false
+    val seedInitialized: Boolean = false,
+    val nextCertificateNo: Int = 1000
 )
 
 data class ReferenceHint(

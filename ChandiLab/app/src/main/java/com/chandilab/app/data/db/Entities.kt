@@ -56,7 +56,9 @@ data class SampleEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val sikaaValue: Double = 100.0,
     val chemicalReading: Double = 0.0,
-    val certificateRequested: Boolean = false
+    val certificateRequested: Boolean = false,
+    val touchAdjustment: Double = 0.0,
+    val certificateNo: Int? = null
 )
 
 @Entity(

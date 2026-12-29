@@ -74,6 +74,58 @@ class ChandiLabRepository(
         return "$prefix${(maxNum + 1).toString().padStart(4, '0')}"
     }
 
+    /**
+     * Picks the next unused 4-digit certificate serial number in the 1000..9999 series,
+     * starting from SettingsStore.nextCertificateNo (wrapping 9999 -> 1000 if needed).
+     */
+    private suspend fun pickNextUnusedCertificateNo(): Int {
+        val used = sampleDao.getAllCertificateNos().toSet()
+        val start = settingsStore.getSnapshot().nextCertificateNo.coerceIn(1000, 9999)
+        var candidate = start
+        repeat(9000) {
+            if (candidate !in used) return candidate
+            candidate = if (candidate >= 9999) 1000 else candidate + 1
+        }
+        return start
+    }
+
+    private fun advanceCertSeries(assigned: Int): Int =
+        if (assigned >= 9999) 1000 else assigned + 1
+
+    /**
+     * Ensures a saved sample has a persistent certificate serial number in 1000..9999.
+     * Idempotent: if the sample already has a valid serial number and no preferred override is
+     * supplied, returns the existing number so regenerating/resending keeps the exact same slip no.
+     */
+    suspend fun ensureCertificateNo(sampleId: Long, preferredNo: Int? = null): Int {
+        val assigned = db.withTransaction {
+            val sample = sampleDao.getById(sampleId)
+            val currentNext = settingsStore.getSnapshot().nextCertificateNo.coerceIn(1000, 9999)
+            val finalNo = when {
+                preferredNo != null && preferredNo in 1000..9999 -> preferredNo
+                sample?.certificateNo != null && sample.certificateNo in 1000..9999 -> return@withTransaction sample.certificateNo
+                else -> pickNextUnusedCertificateNo()
+            }
+            sampleDao.setCertificateNo(sampleId, finalNo)
+            if (finalNo >= currentNext || (currentNext == 9999 && finalNo == 1000)) {
+                settingsStore.setNextCertificateNo(advanceCertSeries(finalNo))
+            }
+            finalNo
+        }
+        return assigned
+    }
+
+    suspend fun updateCertificateNo(sampleId: Long, certNo: Int) {
+        val safeNo = certNo.coerceIn(1000, 9999)
+        db.withTransaction {
+            sampleDao.setCertificateNo(sampleId, safeNo)
+            val currentNext = settingsStore.getSnapshot().nextCertificateNo.coerceIn(1000, 9999)
+            if (safeNo >= currentNext) {
+                settingsStore.setNextCertificateNo(advanceCertSeries(safeNo))
+            }
+        }
+    }
+
     suspend fun upsertCustomerByName(name: String, phone: String, village: String): Long {
         val trimmed = name.trim()
         val existing = customerDao.findByExactName(trimmed)
@@ -132,19 +184,28 @@ class ChandiLabRepository(
 
     suspend fun importContacts(contacts: List<Pair<String, String>>): Int = db.withTransaction {
         val existing = customerDao.getAll()
-        val existingNames = existing.map { it.name.trim().lowercase() }.toMutableSet()
-        val existingPhones = existing.mapNotNull { it.phone.filter(Char::isDigit).takeLast(10).takeIf { p -> p.length >= 7 } }.toMutableSet()
+        val existingNamesWithoutPhone = existing
+            .filter { it.phone.filter(Char::isDigit).length < 7 }
+            .map { it.name.trim().lowercase() }
+            .toMutableSet()
+        val existingPhones = existing
+            .mapNotNull { it.phone.filter(Char::isDigit).takeLast(10).takeIf { p -> p.length >= 7 } }
+            .toMutableSet()
         var added = 0
         contacts.forEach { (rawName, rawPhone) ->
-            val name = rawName.trim()
             val phone = rawPhone.trim()
+            val name = rawName.trim().ifBlank { phone }
             if (name.isBlank()) return@forEach
             val normName = name.lowercase()
             val normPhone = phone.filter(Char::isDigit).takeLast(10).takeIf { it.length >= 7 }
-            if (normName in existingNames || (normPhone != null && normPhone in existingPhones)) return@forEach
+            val isDuplicate = if (normPhone != null) {
+                normPhone in existingPhones
+            } else {
+                normName in existingNamesWithoutPhone
+            }
+            if (isDuplicate) return@forEach
             customerDao.insert(CustomerEntity(name = name, phone = phone))
-            existingNames.add(normName)
-            if (normPhone != null) existingPhones.add(normPhone)
+            if (normPhone != null) existingPhones.add(normPhone) else existingNamesWithoutPhone.add(normName)
             added++
         }
         added

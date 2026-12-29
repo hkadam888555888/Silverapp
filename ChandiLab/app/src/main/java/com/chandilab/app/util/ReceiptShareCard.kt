@@ -11,12 +11,14 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import com.chandilab.app.domain.AppSettings
+import com.chandilab.app.domain.Calculations
 import com.chandilab.app.domain.Formatters
 import com.chandilab.app.domain.SampleItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.abs
 
 /**
  * Generates a studio-lit, perforated digital silver assay receipt card (PNG)
@@ -212,10 +214,6 @@ object ReceiptShareCard {
             add("Ornament" to "${item.sample.ornamentType} (${item.sample.pieces} pcs)")
             add("Gross Weight" to Formatters.grams(item.sample.grossWeightG))
             add("Fine Silver" to Formatters.grams(item.sample.fineSilverG))
-            if (item.sample.testMode == "SIKAA_TITRATION") {
-                val tw = item.sample.beforeTestWeightG.takeIf { it > 0.0 } ?: item.sample.sampleTakenG
-                add("Sikaa / Wt / Reading" to "${String.format("%.2f", item.sample.sikaaValue)} · ${Formatters.gramsPlain(tw)}g · ${String.format("%.3f", item.sample.chemicalReading)}")
-            }
             add("Report Type" to if (item.sample.certificateRequested) "With Certificate" else "Test Only")
             if (item.sample.testingFee > 0.0) {
                 add("Testing Fee" to Formatters.rupees(item.sample.testingFee))

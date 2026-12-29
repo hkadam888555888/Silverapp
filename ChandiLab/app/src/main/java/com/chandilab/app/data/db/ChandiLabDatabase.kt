@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DaybookEntity::class,
         SavedViewEntity::class
     ],
-    version = 2,
+    version = 4,
     exportSchema = false
 )
 abstract class ChandiLabDatabase : RoomDatabase() {
@@ -40,6 +40,18 @@ abstract class ChandiLabDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE samples ADD COLUMN touchAdjustment REAL NOT NULL DEFAULT 0.0")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE samples ADD COLUMN certificateNo INTEGER")
+            }
+        }
+
         fun getInstance(context: Context): ChandiLabDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -47,7 +59,7 @@ abstract class ChandiLabDatabase : RoomDatabase() {
                     ChandiLabDatabase::class.java,
                     "chandilab.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

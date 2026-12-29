@@ -56,6 +56,8 @@ class BackupManager(
                             put("testedBy", it.testedBy); put("notes", it.notes); put("createdAt", it.createdAt)
                             put("sikaaValue", it.sikaaValue); put("chemicalReading", it.chemicalReading)
                             put("certificateRequested", it.certificateRequested)
+                            put("touchAdjustment", it.touchAdjustment)
+                            if (it.certificateNo != null) put("certificateNo", it.certificateNo)
                         })
                     }
                 })
@@ -96,6 +98,7 @@ class BackupManager(
                 put("monthlySampleTarget", settings.monthlySampleTarget); put("monthlyRevenueTarget", settings.monthlyRevenueTarget)
                 put("isDarkTheme", settings.isDarkTheme); put("pinEnabled", settings.pinEnabled)
                 put("pinHash", settings.pinHash); put("pinSalt", settings.pinSalt)
+                put("nextCertificateNo", settings.nextCertificateNo)
             }
 
             var photoCount = 0
@@ -167,14 +170,33 @@ class BackupManager(
                     val o = arr.getJSONObject(i)
                     samples.add(
                         SampleEntity(
-                            o.getLong("id"), o.getString("reportNo"), o.getLong("customerId"), o.getString("ornamentType"),
-                            o.optString("description"), o.optInt("pieces", 1), o.getDouble("grossWeightG"), o.getDouble("sampleTakenG"),
-                            o.getDouble("keptByLabG"), o.getString("testMode"), o.optDouble("beforeTestWeightG", 0.0),
-                            o.optDouble("afterTestPureSilverG", 0.0), o.getDouble("purityPercent"), o.getDouble("fineSilverG"),
-                            o.getDouble("testingFee"), o.getDouble("amountPaid"), o.getString("paymentMode"),
-                            o.optString("testedBy"), o.optString("notes"), o.optLong("createdAt"),
-                            o.optDouble("sikaaValue", 100.0), o.optDouble("chemicalReading", 0.0),
-                            o.optBoolean("certificateRequested", false)
+                            id = o.getLong("id"),
+                            reportNo = o.getString("reportNo"),
+                            customerId = o.getLong("customerId"),
+                            ornamentType = o.getString("ornamentType"),
+                            description = o.optString("description"),
+                            pieces = o.optInt("pieces", 1),
+                            grossWeightG = o.getDouble("grossWeightG"),
+                            sampleTakenG = o.getDouble("sampleTakenG"),
+                            keptByLabG = o.getDouble("keptByLabG"),
+                            testMode = o.getString("testMode"),
+                            beforeTestWeightG = o.optDouble("beforeTestWeightG", 0.0),
+                            afterTestPureSilverG = o.optDouble("afterTestPureSilverG", 0.0),
+                            purityPercent = o.getDouble("purityPercent"),
+                            fineSilverG = o.getDouble("fineSilverG"),
+                            testingFee = o.getDouble("testingFee"),
+                            amountPaid = o.getDouble("amountPaid"),
+                            paymentMode = o.getString("paymentMode"),
+                            testedBy = o.optString("testedBy"),
+                            notes = o.optString("notes"),
+                            createdAt = o.optLong("createdAt"),
+                            sikaaValue = o.optDouble("sikaaValue", 100.0),
+                            chemicalReading = o.optDouble("chemicalReading", 0.0),
+                            certificateRequested = o.optBoolean("certificateRequested", false),
+                            touchAdjustment = o.optDouble("touchAdjustment", 0.0),
+                            certificateNo = if (o.has("certificateNo") && !o.isNull("certificateNo")) {
+                                o.getInt("certificateNo").takeIf { n -> n in 1000..9999 }
+                            } else null
                         )
                     )
                 }
@@ -250,7 +272,8 @@ class BackupManager(
                         isDarkTheme = s.optBoolean("isDarkTheme", true),
                         pinEnabled = s.optBoolean("pinEnabled", false),
                         pinHash = s.optString("pinHash"), pinSalt = s.optString("pinSalt"),
-                        seedInitialized = true
+                        seedInitialized = true,
+                        nextCertificateNo = s.optInt("nextCertificateNo", 1000).coerceIn(1000, 9999)
                     )
                 )
             }

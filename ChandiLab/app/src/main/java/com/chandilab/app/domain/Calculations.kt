@@ -10,12 +10,31 @@ object Calculations {
         value.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
 
     /**
-     * Single lab method: Touch = (Sikaa * TestWeight) / ChemicalReading
+     * Parses signed touch adjustment strings such as "+.80", "-.40", "+0.8", "-1.25".
+     * Incomplete typing prefixes ("+", "-", ".", "+.", "-.") resolve to 0.0 for smooth live preview.
+     * Returns null only for malformed non-numeric text.
      */
-    fun touchFromSikaa(sikaa: Double, testWeightG: Double, chemicalReading: Double): Double {
-        if (!sikaa.isFinite() || !testWeightG.isFinite() || !chemicalReading.isFinite()) return 0.0
-        if (sikaa <= 0.0 || testWeightG <= 0.0 || chemicalReading <= 0.0) return 0.0
-        val result = (sikaa * testWeightG) / chemicalReading
+    fun parseSignedAdjustment(value: String): Double? {
+        val t = value.trim()
+        if (t.isEmpty() || t == "+" || t == "-" || t == "." || t == "+." || t == "-.") return 0.0
+        return t.toDoubleOrNull()?.takeIf { it.isFinite() }
+    }
+
+    fun formatTouchAdjustment(adj: Double): String {
+        if (!adj.isFinite() || abs(adj) < 0.0001) return "0"
+        val sign = if (adj > 0.0) "+" else "-"
+        return "$sign${String.format(java.util.Locale.US, "%.2f", abs(adj))}"
+    }
+
+    /**
+     * Single lab method (unit-less simple formula):
+     * Base Touch = (Sikaa * Weight) / Reading
+     * Final Touch = Base Touch + Adjustment (e.g. +.80, -.40)
+     */
+    fun touchFromSikaa(sikaa: Double, testWeight: Double, reading: Double): Double {
+        if (!sikaa.isFinite() || !testWeight.isFinite() || !reading.isFinite()) return 0.0
+        if (sikaa <= 0.0 || testWeight <= 0.0 || reading <= 0.0) return 0.0
+        val result = (sikaa * testWeight) / reading
         return if (result.isFinite() && result > 0.0) result else 0.0
     }
 
@@ -86,7 +105,8 @@ object Calculations {
         chemicalReadingStr: String,
         testingFeeStr: String,
         amountPaidStr: String,
-        silverRatePerGram: Double
+        silverRatePerGram: Double,
+        touchAdjustmentStr: String = ""
     ): Pair<ValidationErrors, LiveCalculationResult> {
         val gross = parseFiniteDouble(grossWeightStr)
         val sampleTaken = if (sampleTakenStr.isBlank()) 0.0 else parseFiniteDouble(sampleTakenStr)
@@ -94,6 +114,7 @@ object Calculations {
         val sikaa = parseFiniteDouble(sikaaStr)
         val testWeight = parseFiniteDouble(testWeightStr)
         val chemReading = parseFiniteDouble(chemicalReadingStr)
+        val touchAdj = parseSignedAdjustment(touchAdjustmentStr)
         val fee = if (testingFeeStr.isBlank()) 0.0 else parseFiniteDouble(testingFeeStr)
         val paid = if (amountPaidStr.isBlank()) 0.0 else parseFiniteDouble(amountPaidStr)
 
@@ -107,7 +128,8 @@ object Calculations {
             else -> null
         }
         val sampleErr = when {
-            sampleTaken == null || sampleTaken < 0.0 -> "Invalid weight"
+            sampleTakenStr.isBlank() -> null
+            sampleTaken == null || sampleTaken < 0.0 -> "Invalid value"
             gross != null && sampleTaken > gross -> "Cannot exceed gross weight"
             else -> null
         }
@@ -123,29 +145,34 @@ object Calculations {
             else -> null
         }
         val testWeightErr = when {
-            testWeightStr.isBlank() -> "Enter test weight"
+            testWeightStr.isBlank() -> "Enter weight value"
             testWeight == null || testWeight <= 0.0 -> "Must be > 0"
             else -> null
         }
         val chemErr = when {
-            chemicalReadingStr.isBlank() -> "Enter chemical reading"
+            chemicalReadingStr.isBlank() -> "Enter reading value"
             chemReading == null || chemReading <= 0.0 -> "Must be > 0"
             else -> null
         }
+        val adjErr = if (touchAdj == null) "Use e.g. +.80 or -.40" else null
 
-        val rawTouch = if (sikaa != null && testWeight != null && chemReading != null &&
+        val baseTouch = if (sikaa != null && testWeight != null && chemReading != null &&
             sikaa > 0.0 && testWeight > 0.0 && chemReading > 0.0
         ) {
             touchFromSikaa(sikaa, testWeight, chemReading)
         } else 0.0
 
+        val adjVal = touchAdj ?: 0.0
+        val adjustedRaw = if (baseTouch > 0.0) baseTouch + adjVal else 0.0
+
         val rawProductFinite = if (sikaa != null && testWeight != null && chemReading != null &&
             sikaa > 0.0 && testWeight > 0.0 && chemReading > 0.0
-        ) ((sikaa * testWeight) / chemReading).isFinite() else true
+        ) ((sikaa * testWeight) / chemReading).isFinite() && adjustedRaw.isFinite() else true
 
         val purityErr = when {
-            !rawProductFinite -> "Touch reading overflow — check chemical reading"
-            rawTouch > 100.0 -> "Touch ${Formatters.purity(rawTouch)} exceeds 100% — check inputs"
+            !rawProductFinite -> "Touch reading overflow — check reading"
+            baseTouch > 0.0 && adjustedRaw < 0.0 -> "Adjusted touch cannot be below 0%"
+            adjustedRaw > 100.0 -> "Touch ${Formatters.purity(adjustedRaw)} exceeds 100% — check inputs"
             else -> null
         }
 
@@ -166,6 +193,7 @@ object Calculations {
             sikaa = sikaaErr,
             testWeight = testWeightErr,
             chemicalReading = chemErr,
+            touchAdjustment = adjErr,
             purityRange = purityErr,
             testingFee = feeErr,
             amountPaid = paidErr
@@ -176,7 +204,7 @@ object Calculations {
         val kl = keptByLab ?: 0.0
         val f = fee ?: 0.0
         val p = paid ?: 0.0
-        val purity = rawTouch.coerceAtLeast(0.0)
+        val purity = if (adjustedRaw.isFinite()) adjustedRaw.coerceAtLeast(0.0) else 0.0
         val fine = fineSilverG(g, purity)
         val retainedVal = retainedSilverValue(kl, purity, silverRatePerGram)
 
@@ -188,7 +216,9 @@ object Calculations {
             retainedSilverValue = retainedVal,
             sampleRevenue = f + retainedVal,
             amountDue = amountDue(f, p),
-            isValid = !errors.hasErrors
+            isValid = !errors.hasErrors,
+            basePurityPercent = baseTouch,
+            touchAdjustment = adjVal
         )
     }
 

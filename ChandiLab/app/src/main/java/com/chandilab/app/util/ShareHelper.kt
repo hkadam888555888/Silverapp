@@ -4,10 +4,12 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.chandilab.app.domain.AppSettings
+import com.chandilab.app.domain.Calculations
 import com.chandilab.app.domain.DueCustomerGroup
 import com.chandilab.app.domain.Formatters
 import com.chandilab.app.domain.SampleItem
 import java.io.File
+import kotlin.math.abs
 
 object ShareHelper {
     fun shareFile(context: Context, file: File, mimeType: String, title: String) {
@@ -18,6 +20,48 @@ object ShareHelper {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(intent, title))
+    }
+
+    fun shareFileToWhatsApp(
+        context: Context,
+        file: File,
+        phone: String,
+        caption: String,
+        mimeType: String = "application/pdf",
+        title: String = "Send Certificate PDF"
+    ) {
+        if (!file.exists()) return
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val digits = ContactsHelper.toWhatsAppDigits(phone)
+        val pm = context.packageManager
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                setPackage(pkg)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, caption)
+                if (digits.length >= 10) {
+                    putExtra("jid", "$digits@s.whatsapp.net")
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (intent.resolveActivity(pm) != null) {
+                try {
+                    context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(intent)
+                    return
+                } catch (_: Exception) {
+                    // Fall through to next package or chooser
+                }
+            }
+        }
+        val fallback = Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, caption)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(fallback, title))
     }
 
     fun shareText(context: Context, text: String, title: String) {
@@ -103,6 +147,7 @@ object ShareHelper {
 
     fun buildCertificateCaption(item: SampleItem, settings: AppSettings): String = buildString {
         appendLine("*${settings.labName}* — Silver Test Certificate")
+        item.sample.certificateNo?.let { appendLine("Certificate No.: *$it*") }
         appendLine("Report: ${item.sample.reportNo} (${Formatters.date(item.sample.createdAt)})")
         appendLine("Customer: ${item.customer.name}")
         appendLine("Item: ${item.sample.ornamentType} (${item.sample.pieces} pcs)")
@@ -121,10 +166,6 @@ object ShareHelper {
         if (item.sample.description.isNotBlank()) appendLine("Details: ${item.sample.description}")
         appendLine("Type: ${if (item.sample.certificateRequested) "With Certificate" else "Test Only"}")
         appendLine("Gross Weight: ${Formatters.grams(item.sample.grossWeightG)}")
-        if (item.sample.testMode == "SIKAA_TITRATION") {
-            val testWt = item.sample.beforeTestWeightG.takeIf { it > 0.0 } ?: item.sample.sampleTakenG
-            appendLine("Sikaa: ${String.format("%.2f", item.sample.sikaaValue)} | Wt: ${Formatters.gramsPlain(testWt)}g | Reading: ${String.format("%.3f", item.sample.chemicalReading)}")
-        }
         appendLine("Touch (Purity): *${Formatters.purity(item.sample.purityPercent)} SILVER*")
         appendLine("Fine Silver: ${Formatters.grams(item.sample.fineSilverG)}")
         if (item.sample.testingFee > 0) {

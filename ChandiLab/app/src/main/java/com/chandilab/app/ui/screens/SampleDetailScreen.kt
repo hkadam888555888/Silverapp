@@ -28,6 +28,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
@@ -74,11 +76,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.chandilab.app.data.db.SampleImageEntity
+import com.chandilab.app.domain.Calculations
 import com.chandilab.app.domain.Formatters
 import com.chandilab.app.ui.components.AssayCard
 import com.chandilab.app.ui.components.ClayActionIconButton
@@ -109,6 +113,7 @@ import com.chandilab.app.util.ReceiptShareCard
 import com.chandilab.app.util.ShareHelper
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -137,6 +142,8 @@ fun SampleDetailScreen(
     var captionText by remember { mutableStateOf("") }
     var tempCameraFile by remember { mutableStateOf<File?>(null) }
     var captureAsCertificate by remember { mutableStateOf(false) }
+    var showCertNoDialog by remember { mutableStateOf(false) }
+    var certNoInput by remember { mutableStateOf("") }
 
     val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val file = tempCameraFile
@@ -191,6 +198,43 @@ fun SampleDetailScreen(
             text = { OutlinedTextField(value = captionText, onValueChange = { captionText = it }, label = { Text("Caption") }, singleLine = true, shape = RoundedCornerShape(12.dp)) },
             confirmButton = { TextButton(onClick = { viewModel.updateImageCaption(img.id, captionText); captionImage = null }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { captionImage = null }) { Text("Cancel") } }
+        )
+    }
+    if (showCertNoDialog) {
+        val parsedNo = certNoInput.toIntOrNull()
+        val isValidNo = parsedNo != null && parsedNo in 1000..9999
+        AlertDialog(
+            onDismissRequest = { showCertNoDialog = false },
+            title = { Text("Certificate Serial No.") },
+            text = {
+                OutlinedTextField(
+                    value = certNoInput,
+                    onValueChange = { raw -> certNoInput = raw.filter(Char::isDigit).take(4) },
+                    label = { Text("Serial No. (1000–9999)") },
+                    placeholder = { Text("Auto: ${settings.nextCertificateNo}") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = certNoInput.isNotEmpty() && !isValidNo,
+                    supportingText = {
+                        Text(
+                            if (certNoInput.isNotEmpty() && !isValidNo) "Must be between 1000 and 9999"
+                            else "Business series: 1000 to 9999"
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = isValidNo,
+                    onClick = {
+                        parsedNo?.let { viewModel.updateSampleCertificateNo(item.id, it) }
+                        showCertNoDialog = false
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showCertNoDialog = false }) { Text("Cancel") } }
         )
     }
 
@@ -405,7 +449,90 @@ fun SampleDetailScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        ClayButton(
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    "Certificate No.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    item.sample.certificateNo?.toString() ?: "Auto (Next: ${settings.nextCertificateNo})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (item.sample.certificateNo != null) Color(0xFFB82B24) else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    certNoInput = item.sample.certificateNo?.toString() ?: ""
+                                    showCertNoDialog = true
+                                }
+                            ) {
+                                Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Edit")
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ClayButton(
+                                onClick = {
+                                    haptics.confirm()
+                                    audio.click()
+                                    scope.launch {
+                                        val pdf = viewModel.generateOfficialCertificatePdf(item)
+                                        ShareHelper.shareFile(context, pdf, "application/pdf", "Official Certificate PDF")
+                                    }
+                                },
+                                color = Color(0xFF1B7D48),
+                                cornerRadius = 14.dp,
+                                elevation = 7.dp,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Default.PictureAsPdf, null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Certificate PDF", maxLines = 1, fontWeight = FontWeight.Bold)
+                            }
+                            ClayButton(
+                                onClick = {
+                                    haptics.confirm()
+                                    audio.click()
+                                    scope.launch {
+                                        val pdf = viewModel.generateOfficialCertificatePdf(item)
+                                        val resolvedCertNo = pdf.nameWithoutExtension.removePrefix("Certificate_").toIntOrNull()
+                                        val certItem = if (resolvedCertNo != null) {
+                                            item.copy(sample = item.sample.copy(certificateNo = resolvedCertNo))
+                                        } else item
+                                        ShareHelper.shareFileToWhatsApp(
+                                            context = context,
+                                            file = pdf,
+                                            phone = item.customer.phone,
+                                            caption = ShareHelper.buildCertificateCaption(certItem, settings),
+                                            mimeType = "application/pdf",
+                                            title = "Send Certificate PDF"
+                                        )
+                                    }
+                                },
+                                color = Color(0xFF0E9F6E),
+                                cornerRadius = 14.dp,
+                                elevation = 7.dp,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Chat, null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("WhatsApp PDF", maxLines = 1, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        OutlinedButton(
                             onClick = {
                                 haptics.confirm()
                                 val (uri, f) = viewModel.container.imageStorage.createCameraTempUri()
@@ -413,14 +540,12 @@ fun SampleDetailScreen(
                                 captureAsCertificate = true
                                 camLauncher.launch(uri)
                             },
-                            color = Color(0xFF0E9F6E),
-                            cornerRadius = 14.dp,
-                            elevation = 8.dp,
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(44.dp)
                         ) {
-                            Icon(Icons.Default.CameraAlt, null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.CameraAlt, null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Take & send certificate", fontWeight = FontWeight.Bold)
+                            Text("Take & send certificate photo")
                         }
                         if (item.certificateImages.isNotEmpty()) {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -472,13 +597,47 @@ fun SampleDetailScreen(
                         DetailRow("Test Method", item.testMode.label)
                         if (item.sample.testMode == "SIKAA_TITRATION") {
                             val testWt = item.sample.beforeTestWeightG.takeIf { it > 0.0 } ?: item.sample.sampleTakenG
-                            DetailRow("Sikaa Factor", String.format("%.2f", item.sample.sikaaValue))
-                            DetailRow("Test Weight", Formatters.grams(testWt))
-                            DetailRow("Chemical Reading", String.format("%.3f", item.sample.chemicalReading))
-                            DetailRow("Formula", "Touch = (Sikaa × Wt) ÷ Reading")
+                            DetailRow("Sikaa", Formatters.plainNumber(item.sample.sikaaValue))
+                            DetailRow("Weight", Formatters.plainNumber(testWt))
+                            DetailRow("Reading", Formatters.plainNumber(item.sample.chemicalReading))
+                            DetailRow("Real Touch (Original)", Formatters.purity(item.realPurityPercent))
+                            if (item.hasTouchAdjustment) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = p.gold.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, p.gold.copy(alpha = 0.40f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(Icons.Default.Lock, null, tint = p.gold, modifier = Modifier.size(13.dp))
+                                            Text(
+                                                "Internal Lab Record · Never on Certificate or Shares",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = p.gold,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        DetailRow("Old Real Touch", Formatters.purity(item.realPurityPercent))
+                                        DetailRow("Changed By", Calculations.formatTouchAdjustment(item.sample.touchAdjustment), p.gold)
+                                        DetailRow("Issued Final Touch", Formatters.purity(item.sample.purityPercent), pColor)
+                                    }
+                                }
+                            }
+                            DetailRow("Formula", "Touch = (Sikaa × Weight) ÷ Reading ± Adjust")
                         } else if (item.sample.testMode == "WEIGHT_BASED") {
                             DetailRow("Before Test", Formatters.grams(item.sample.beforeTestWeightG))
                             DetailRow("Pure Silver After", Formatters.grams(item.sample.afterTestPureSilverG))
+                            if (item.hasTouchAdjustment) {
+                                DetailRow("Old Real Touch", Formatters.purity(item.realPurityPercent))
+                                DetailRow("Changed By (Internal)", Calculations.formatTouchAdjustment(item.sample.touchAdjustment), p.gold)
+                            }
                         }
                         DetailRow("Sample Fine Silver", Formatters.grams(item.fineSilverInSampleG))
                         DetailRow("Retained Silver Value", Formatters.rupees(item.retainedSilverValue, true), p.gold)

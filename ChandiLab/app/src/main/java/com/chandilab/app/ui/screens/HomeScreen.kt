@@ -101,6 +101,7 @@ import com.chandilab.app.ui.viewmodel.MainViewModel
 import com.chandilab.app.util.ShareHelper
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -203,21 +204,21 @@ fun HomeScreen(
 
     if (showQuickCalcSheet) {
         var sikaaStr by remember(settings.defaultSikaa) {
-            mutableStateOf(
-                if (settings.defaultSikaa % 1.0 == 0.0) settings.defaultSikaa.toInt().toString()
-                else String.format("%.2f", settings.defaultSikaa)
-            )
+            mutableStateOf(Formatters.plainNumber(settings.defaultSikaa))
         }
         var wtStr by remember(settings.defaultSampleWeightG) {
-            mutableStateOf(Formatters.gramsPlain(settings.defaultSampleWeightG))
+            mutableStateOf(Formatters.plainNumber(settings.defaultSampleWeightG))
         }
         var readStr by remember { mutableStateOf("") }
+        var adjStr by remember { mutableStateOf("") }
         val sikaaVal = Calculations.parseFiniteDouble(sikaaStr)
         val wtVal = Calculations.parseFiniteDouble(wtStr)
         val readVal = Calculations.parseFiniteDouble(readStr)
-        val quickTouch = if (sikaaVal != null && wtVal != null && readVal != null && readVal > 0.0) {
+        val adjVal = Calculations.parseSignedAdjustment(adjStr) ?: 0.0
+        val baseTouch = if (sikaaVal != null && wtVal != null && readVal != null && readVal > 0.0) {
             ((sikaaVal * wtVal) / readVal).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
         } else 0.0
+        val quickTouch = if (baseTouch > 0.0) (baseTouch + adjVal).coerceAtLeast(0.0) else 0.0
         val touchColor = if (quickTouch > 0.0) purityColor(quickTouch) else MaterialTheme.colorScheme.onSurfaceVariant
 
         ModalBottomSheet(onDismissRequest = { showQuickCalcSheet = false }) {
@@ -235,7 +236,7 @@ fun HomeScreen(
                     Column {
                         Text("Quick Sikaa Calculator", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(
-                            "Touch = (Sikaa × Weight) ÷ Chemical Reading",
+                            "Touch = (Sikaa × Weight) ÷ Reading ± Adjust",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -244,7 +245,7 @@ fun HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = sikaaStr,
-                        onValueChange = { sikaaStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        onValueChange = { sikaaStr = filterDecimal(it) },
                         label = { Text("Sikaa") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -253,8 +254,8 @@ fun HomeScreen(
                     )
                     OutlinedTextField(
                         value = wtStr,
-                        onValueChange = { wtStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Weight (g)") },
+                        onValueChange = { wtStr = filterDecimal(it) },
+                        label = { Text("Weight") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
@@ -263,16 +264,63 @@ fun HomeScreen(
                 }
                 OutlinedTextField(
                     value = readStr,
-                    onValueChange = { readStr = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text("Chemical Reading") },
+                    onValueChange = { readStr = filterDecimal(it) },
+                    label = { Text("Reading") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = adjStr,
+                        onValueChange = { adjStr = filterSignedDecimal(it) },
+                        label = { Text("Adjust (±)") },
+                        placeholder = { Text("+.80 / -.40") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilterChip(
+                            selected = adjStr.startsWith("+"),
+                            onClick = { adjStr = "+" + adjStr.trimStart('+', '-') },
+                            label = { Text("+", fontWeight = FontWeight.Bold) }
+                        )
+                        FilterChip(
+                            selected = adjStr.startsWith("-"),
+                            onClick = { adjStr = "-" + adjStr.trimStart('+', '-') },
+                            label = { Text("−", fontWeight = FontWeight.Bold) }
+                        )
+                        if (adjStr.isNotEmpty()) {
+                            FilterChip(
+                                selected = false,
+                                onClick = { adjStr = "" },
+                                label = { Text("0") }
+                            )
+                        }
+                    }
+                }
                 AssayCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Estimated Touch", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Estimated Touch", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (baseTouch > 0.0 && abs(adjVal) >= 0.0001) {
+                                Text(
+                                    "Base ${Formatters.purity(baseTouch)} ${Calculations.formatTouchAdjustment(adjVal)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                         OdometerText(
                             text = Formatters.purity(quickTouch),
                             style = MaterialTheme.typography.headlineLarge,
@@ -782,6 +830,16 @@ fun SampleListRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (item.hasTouchAdjustment) {
+                    Text(
+                        "Real ${Formatters.purity(item.realPurityPercent)} · Adj ${Calculations.formatTouchAdjustment(item.sample.touchAdjustment)} (internal)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.gold,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),

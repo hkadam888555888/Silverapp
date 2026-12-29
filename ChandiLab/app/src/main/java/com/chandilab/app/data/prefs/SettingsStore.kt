@@ -42,6 +42,7 @@ class SettingsStore(private val context: Context) {
         val PIN_HASH = stringPreferencesKey("pin_hash")
         val PIN_SALT = stringPreferencesKey("pin_salt")
         val SEED_INITIALIZED = booleanPreferencesKey("seed_initialized")
+        val NEXT_CERTIFICATE_NO = intPreferencesKey("next_certificate_no")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -66,7 +67,8 @@ class SettingsStore(private val context: Context) {
             pinEnabled = prefs[Keys.PIN_ENABLED] ?: false,
             pinHash = prefs[Keys.PIN_HASH] ?: "",
             pinSalt = prefs[Keys.PIN_SALT] ?: "",
-            seedInitialized = prefs[Keys.SEED_INITIALIZED] ?: false
+            seedInitialized = prefs[Keys.SEED_INITIALIZED] ?: false,
+            nextCertificateNo = (prefs[Keys.NEXT_CERTIFICATE_NO] ?: 1000).coerceIn(1000, 9999)
         )
     }
 
@@ -136,6 +138,12 @@ class SettingsStore(private val context: Context) {
 
     suspend fun markSeedInitialized() { context.dataStore.edit { it[Keys.SEED_INITIALIZED] = true } }
 
+    suspend fun setNextCertificateNo(value: Int) {
+        context.dataStore.edit {
+            it[Keys.NEXT_CERTIFICATE_NO] = value.coerceIn(1000, 9999)
+        }
+    }
+
     suspend fun restoreAll(settings: AppSettings) {
         context.dataStore.edit {
             it[Keys.LAB_NAME] = settings.labName
@@ -159,6 +167,7 @@ class SettingsStore(private val context: Context) {
             it[Keys.PIN_HASH] = settings.pinHash
             it[Keys.PIN_SALT] = settings.pinSalt
             it[Keys.SEED_INITIALIZED] = true
+            it[Keys.NEXT_CERTIFICATE_NO] = settings.nextCertificateNo.coerceIn(1000, 9999)
         }
     }
 
