@@ -215,8 +215,8 @@ fun HomeScreen(
         val wtVal = Calculations.parseFiniteDouble(wtStr)
         val readVal = Calculations.parseFiniteDouble(readStr)
         val adjVal = Calculations.parseSignedAdjustment(adjStr) ?: 0.0
-        val baseTouch = if (sikaaVal != null && wtVal != null && readVal != null && readVal > 0.0) {
-            ((sikaaVal * wtVal) / readVal).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+        val baseTouch = if (sikaaVal != null && wtVal != null && readVal != null && wtVal > 0.0 && readVal > 0.0) {
+            Calculations.touchFromSikaa(sikaaVal, wtVal, readVal)
         } else 0.0
         val quickTouch = if (baseTouch > 0.0) (baseTouch + adjVal).coerceAtLeast(0.0) else 0.0
         val touchColor = if (quickTouch > 0.0) purityColor(quickTouch) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -236,7 +236,7 @@ fun HomeScreen(
                     Column {
                         Text("Quick Sikaa Calculator", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(
-                            "Touch = (Sikaa × Weight) ÷ Reading ± Adjust",
+                            "Touch = (Sikaa × Reading) ÷ Weight ± Adjust · decimal after 2 digits",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

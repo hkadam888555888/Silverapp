@@ -630,7 +630,7 @@ fun SampleDetailScreen(
                                     }
                                 }
                             }
-                            DetailRow("Formula", "Touch = (Sikaa × Weight) ÷ Reading ± Adjust")
+                            DetailRow("Formula", "Touch = (Sikaa × Reading) ÷ Weight ± Adjust")
                         } else if (item.sample.testMode == "WEIGHT_BASED") {
                             DetailRow("Before Test", Formatters.grams(item.sample.beforeTestWeightG))
                             DetailRow("Pure Silver After", Formatters.grams(item.sample.afterTestPureSilverG))

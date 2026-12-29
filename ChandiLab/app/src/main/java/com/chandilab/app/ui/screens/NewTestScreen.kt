@@ -875,7 +875,7 @@ fun NewTestScreen(
                                 " ${Calculations.formatTouchAdjustment(st.liveResult.touchAdjustment)}"
                             } else ""
                             Text(
-                                "Touch = (${st.sikaaStr.ifBlank { "Sikaa" }} × ${st.testWeightStr.ifBlank { "Weight" }}) ÷ ${st.chemicalReadingStr.ifBlank { "Reading" }}$adjPart = ${Formatters.purity(st.liveResult.purityPercent)}",
+                                "Touch = (${st.sikaaStr.ifBlank { "Sikaa" }} × ${st.chemicalReadingStr.ifBlank { "Reading" }}) ÷ ${st.testWeightStr.ifBlank { "Weight" }}$adjPart = ${Formatters.purity(st.liveResult.purityPercent)}  ·  decimal after 2 digits",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (st.liveResult.purityPercent > 0) purityColor(st.liveResult.purityPercent) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = if (st.liveResult.purityPercent > 0) FontWeight.SemiBold else FontWeight.Normal

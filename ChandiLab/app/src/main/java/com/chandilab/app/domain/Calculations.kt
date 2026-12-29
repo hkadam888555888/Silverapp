@@ -27,15 +27,35 @@ object Calculations {
     }
 
     /**
+     * Shifts the decimal point so a positive raw touch calculation places the decimal
+     * after the first 2 digits (in the 10.00..100.00 range).
+     * Examples: 4907 -> 49.07, 490.7 -> 49.07, 49.07 -> 49.07, 4.907 -> 49.07, 1000 -> 100.00.
+     */
+    fun normalizeTouchAfterTwoDigits(raw: Double): Double {
+        if (!raw.isFinite() || raw <= 0.0) return 0.0
+        var v = raw
+        var guard = 0
+        while (v > 100.0 && guard < 20) {
+            v /= 10.0
+            guard++
+        }
+        while (v < 10.0 && guard < 20) {
+            v *= 10.0
+            guard++
+        }
+        return if (v.isFinite() && v > 0.0) v else 0.0
+    }
+
+    /**
      * Single lab method (unit-less simple formula):
-     * Base Touch = (Sikaa * Weight) / Reading
+     * Base Touch = (Sikaa * Reading) / Weight, decimal placed after the first 2 digits.
      * Final Touch = Base Touch + Adjustment (e.g. +.80, -.40)
      */
     fun touchFromSikaa(sikaa: Double, testWeight: Double, reading: Double): Double {
         if (!sikaa.isFinite() || !testWeight.isFinite() || !reading.isFinite()) return 0.0
         if (sikaa <= 0.0 || testWeight <= 0.0 || reading <= 0.0) return 0.0
-        val result = (sikaa * testWeight) / reading
-        return if (result.isFinite() && result > 0.0) result else 0.0
+        val raw = (sikaa * reading) / testWeight
+        return normalizeTouchAfterTwoDigits(raw)
     }
 
     fun fineSilverG(grossWeightG: Double, purityPercent: Double): Double {
@@ -167,7 +187,7 @@ object Calculations {
 
         val rawProductFinite = if (sikaa != null && testWeight != null && chemReading != null &&
             sikaa > 0.0 && testWeight > 0.0 && chemReading > 0.0
-        ) ((sikaa * testWeight) / chemReading).isFinite() && adjustedRaw.isFinite() else true
+        ) ((sikaa * chemReading) / testWeight).isFinite() && adjustedRaw.isFinite() else true
 
         val purityErr = when {
             !rawProductFinite -> "Touch reading overflow — check reading"

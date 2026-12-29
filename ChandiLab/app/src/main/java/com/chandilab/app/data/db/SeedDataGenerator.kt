@@ -95,7 +95,7 @@ object SeedDataGenerator {
             }.coerceAtMost(gross)
             val rawPurity = spec.third.start + rng.nextDouble() * (spec.third.endInclusive - spec.third.start)
             val sikaa = 100.0
-            val chemReading = ((sikaa * sampleTaken / rawPurity) * 1000.0).roundToInt() / 1000.0
+            val chemReading = ((rawPurity * sampleTaken / sikaa) * 1000.0).roundToInt() / 1000.0
             val purity = Calculations.touchFromSikaa(sikaa, sampleTaken, chemReading).coerceAtMost(100.0)
             val fee = if (certRequested) 100.0 else 0.0
             val (mode, paid) = when {
